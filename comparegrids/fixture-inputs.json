@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "source": "https://comparegrids.com/grids/revogrid.html",
+  "description": "Exact original CompareGrids payment fixtures used by the preserved qualification. Generated bundles and the maintained HTML are not fetched by this manifest.",
+  "adapterOrigin": {
+    "retrievedAt": "2026-12-05T18:18:43.956055+00:00",
+    "url": "https://comparegrids.com/grids/revogrid.html",
+    "sha256": "820b9c6f684984306d8bba311e6bd2580ab63f3d0b83a10349d0572ecd1a6745"
+  },
+  "files": [
+    {
+      "path": "grids_test.css",
+      "url": "https://comparegrids.com/grids_test.css",
+      "bytes": 36777,
+      "sha256": "82bd07084a9f8b1b9a3311d7cbabfd956ce18708984b101846eeebbbc8aeb208",
+      "retrievedAt": "2026-12-05T18:18:43.956055+00:00"
+    },
+    {
+      "path": "grids/accounts.js",
+      "url": "https://comparegrids.com/grids/accounts.js",
+      "bytes": 27147,
+      "sha256": "b63883dfe52e30099e49cc26909e5aafb48cb24e8a8bbff41657d83f52a63388",
+      "retrievedAt": "2026-12-05T18:18:43.956055+00:00"
+    },
+    {
+      "path": "grids/data/grid-data-1000.js",
+      "url": "https://comparegrids.com/grids/data/grid-data-1000.js",
+      "rows": 1000,
+      "bytes": 37636,
+      "sha256": "978c91fdc614dd0842300be14c414b77463752b8c2c9c1eee824e4c5637a7765",
+      "retrievedAt": "2026-12-05T18:18:43.956055+00:00"
+    },
+    {
+      "path": "grids/data/grid-data-10000.js",
+      "url": "https://comparegrids.com/grids/data/grid-data-10000.js",
+      "rows": 10000,
+      "bytes": 376290,
+      "sha256": "e4128b1b8a58a34e12b42c105d616d8b316c64b262309fc6d3779bd5daabfcd9",
+      "retrievedAt": "2026-12-07T01:54:03Z"
+    },
+    {
+      "path": "grids/data/grid-data-100000.js",
+      "url": "https://comparegrids.com/grids/data/grid-data-100000.js",
+      "rows": 100000,
+      "bytes": 3759215,
+      "sha256": "5578950d7f5fa50d42945cabb45c414e02c1d9be3cba5df13440ae35c4d35448",
+      "retrievedAt": "2026-12-07T01:54:04Z"
+    },
+    {
+      "path": "grids/data/grid-data-1000000.js",
+      "url": "https://comparegrids.com/grids/data/grid-data-1000000.js",
+      "rows": 1000000,
+      "bytes": 37598476,
+      "sha256": "74c6a384309a49afc22b18192eb10b35eefa7b53d011d0c478b9ab5a0ef32b76",
+      "retrievedAt": "2026-12-05T18:18:43.956055+00:00"
+    },
+    {
+      "path": "grids/data/grid-data-5000000.js",
+      "url": "https://comparegrids.com/grids/data/grid-data-5000000.js",
+      "rows": 5000000,
+      "bytes": 188007149,
+      "sha256": "f9d6e0534012895eb31c7522f4b64b33c391c90f11f5b460c7845f8d49f3513f",
+      "retrievedAt": "2026-12-07T01:54:07Z"
+    }
+  ]
+}

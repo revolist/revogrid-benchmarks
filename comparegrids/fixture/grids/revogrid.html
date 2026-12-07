@@ -1,0 +1,2982 @@
+<!doctype html>
+<html>
+<head>
+   <base href="/grids/"/>
+   <meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" />
+   <!-- Memory measurement requires actual HTTP isolation headers; meta tags cannot enable it. -->
+   <title>RevoGrid benchmarks</title>
+   <!-- Built from the maintained Core, Pro and Pivot packages; output adapters are built separately. -->
+   <!--
+      Optional local-build exports (no CDN is loaded):
+      RevoGridPro.RowSelectPlugin (or SelectionPlugin): native disjoint row selection.
+      Header/row Panel actions and Delete/Copy work without it using
+      application-managed selection. Native RowSelectPlugin is optional.
+      RevoGridPivot (or RevoGridPro) must export PivotPlugin, getPivotColumnMeta,
+      getPivotRowMeta and PIVOT_MODEL_CHANGED_EVENT; RevoGridPro must also expose
+      ColumnCollapsePlugin and commonAggregators.
+      Pivot computes the native aggregate model. A deterministic display schema
+      adds distinct yearly/monthly Subtotal columns; standalone ColumnCollapsePlugin
+      owns those headers. Pivot-generated header merging/collapse is disabled so
+      two plugins cannot replace/trim the same carrier column.
+      Pivot controls are omitted if
+      the required native API is absent. Rebuild the local JS bundle to add exports.
+      Structural/bulk edits use the documented RevoGrid source setter. RevoGrid
+      core has no separate public addRows / copyRows / deleteRows methods.
+      Transaction editing and the existing payment-only export/print adapters
+      are disabled in Pivot, where the displayed rows are analytical aggregates.
+   -->
+   <script src="revogrid.js"></script>
+   <script src="accounts.js"></script>
+   <script src="comparegrids-outputs.js"></script>
+   <style>
+      :root {
+         --bg:#f5f7fb; --surface:#ffffff; --surface-soft:#f8fafc; --border:#e2e8f0; --border-strong:#cbd5e1;
+         --text:#172033; --muted:#64748b; --primary:#2563eb; --primary-hover:#1d4ed8; --shadow:0 10px 30px rgba(15,23,42,.08);
+         }
+      * { box-sizing:border-box; }
+      html, body { margin:0px; padding:0px; height:100%; }
+      body { display:flex; flex-direction:column; background:var(--bg); color:var(--text); font-size:14px; font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+      h1 { display:block; text-align:center; margin:0px; padding:12px 16px 4px 16px; font-size:clamp(24px,3vw,34px); font-weight:700; letter-spacing:-.03em; }
+      h1 a { text-decoration:none; color:var(--primary); }
+      h1 a:hover { color:var(--primary-hover); }
+      h2 { display:block; max-width:1100px; text-align:center; margin:0px auto; padding:0px 20px 18px 20px; color:var(--muted); font-size:13px; line-height:1.5; font-weight:500; }
+      .Toolbar {
+         display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:0px 14px 12px 14px; padding:12px; border:1px solid var(--border); border-radius:14px;
+         background:rgba(255,255,255,.92); box-shadow:var(--shadow);
+         }
+      .Toolbar span { display:flex; align-items:center; flex-wrap:wrap; gap:5px; min-height:34px; padding:0px 10px; white-space:nowrap; border-right:1px solid var(--border); }
+      .Toolbar span:last-child { border-right:0px; }
+      .Toolbar b { color:var(--primary); }
+      .Toolbar i { color:#059669; font-style:normal; }
+      .Toolbar label { margin-right:3px; color:#334155; font-size:12px; font-weight:700; letter-spacing:.02em; }
+      .Toolbar button {
+         min-height:28px; padding:4px 9px; border:1px solid var(--border-strong); border-radius:7px; background:var(--surface); color:#334155; font:inherit; font-size:12px;
+         font-weight:600; cursor:pointer; transition:background .15s ease,border-color .15s ease,color .15s ease,transform .15s ease,box-shadow .15s ease;
+         }
+      .Toolbar button:hover { border-color:#93c5fd; background:#eff6ff; color:var(--primary-hover); box-shadow:0 2px 7px rgba(37,99,235,.14); transform:translateY(-1px); }
+      .Toolbar button:active { transform:translateY(0px); box-shadow:none; }
+      #Info { flex:1 1 250px; min-width:420px; min-height:34px; padding:0px 12px; color:var(--muted); font-size:12px; line-height:1.45; align-self:stretch; display:flex; align-items:center; white-space:normal; border-right:0px; }
+      #GridArea { display:flex; flex:1 1 auto; flex-direction:column; min-height:0px; margin:0px 14px 14px 14px; overflow:hidden; border:1px solid var(--border); border-radius:14px; background:var(--surface); box-shadow:var(--shadow); }
+      #GroupToolbar { display:none; flex:0 0 auto; align-items:center; flex-wrap:wrap; gap:6px; min-height:35px; padding:5px 9px; border-bottom:1px solid var(--border); background:var(--surface-soft); color:#334155; font-size:12px; }
+      #GroupToolbar.Visible { display:flex; }
+      #GroupToolbar label { margin-right:3px; color:var(--muted); font-weight:700; }
+      #GroupToolbar b { display:inline-flex; align-items:center; height:23px; padding:0px 7px; border:1px solid #bfdbfe; border-radius:6px; background:#eff6ff; color:#1d4ed8; font-size:11px; }
+      #GridHost { display:flex; flex:1 1 auto; min-height:0px; overflow:hidden; }
+      #Grid { display:block; width:100%; height:100%; min-height:0px; font-size:12px; }
+      #Totals { display:flex; flex:0 0 auto; align-items:center; min-height:29px; padding:4px 9px; border-top:1px solid var(--border); background:var(--surface-soft); color:#334155; font-size:12px; white-space:normal; }
+      #Totals b { color:var(--primary); }
+      #Totals .BalancePlus { color:#2563eb; }
+      #Totals .BalanceMinus { color:#dc2626; }
+      revo-grid:not(.Heights) .rgCell { min-height:20px !important; height:20px !important; padding-top:0px !important; padding-bottom:0px !important; line-height:20px !important; }
+      revo-grid:not(.Heights) .rgRow { min-height:20px !important; height:20px !important; }
+      revo-grid input, revo-grid select { width:100%; height:20px; min-height:20px; margin:0px; padding:0px 3px; border:1px solid #60a5fa; border-radius:0px; background:#fff; color:#172033; font:inherit; font-size:12px; line-height:18px; outline:0px; }
+      .CellText { display:block; width:100%; height:20px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:20px; }
+      .CellCenter { text-align:center; }
+      .CellRight { padding-right:3px; text-align:right; font-variant-numeric:tabular-nums; }
+      .MoneyPlus { color:#1d4ed8; }
+      .MoneyMinus { color:#dc2626; }
+      .StatusCell { display:flex; align-items:center; justify-content:center; width:100%; gap:0px; height:20px; overflow:hidden; white-space:nowrap; }
+      .StatusCell svg { display:block; flex:0 0 17px; width:17px; height:17px; }
+      .BoolCell svg { display:block; flex:0 0 14px; }
+      .BoolCell { display:flex; align-items:center; justify-content:center; width:100%; height:20px; color:#2563eb; font-weight:800; }
+      .PanelCell { display:flex; align-items:center; justify-content:center; gap:1px; width:100%; height:20px; overflow:hidden; }
+      .PanelCell input { flex:0 0 16px; width:16px; height:16px; min-height:16px; margin:0px; padding:0px; border:0px; }
+      .PanelCell button { display:flex; flex:0 0 18px; align-items:center; justify-content:center; width:18px; min-width:18px; height:18px; min-height:18px; margin:0px; padding:0px; border:0px; border-radius:3px; background:transparent; color:#64748b; font:700 14px/18px Arial,sans-serif; cursor:pointer; }
+      .PanelCell button:hover { background:#e0e7ff; color:#1d4ed8; }
+      .PanelCell button:disabled { opacity:.35; cursor:not-allowed; }
+      .PanelCell button.Delete:hover { background:#fee2e2; color:#b91c1c; }
+
+      /* The header is taller than the 20px data rows. Center the Panel within
+         the whole native header cell, not within a top-aligned 20px text line. */
+      #Grid .PanelHeaderCell { padding-top:0 !important; padding-bottom:0 !important; }
+      #Grid .PanelHeaderCell > .header-content { position:static; }
+      #Grid .PanelHeaderCell .PanelHeader {
+         position:absolute; inset:0; width:auto; height:auto; min-height:0;
+         margin:0; padding:0; display:flex; align-items:center; justify-content:center;
+         line-height:normal;
+      }
+      #Grid .PanelHeader button { line-height:1; }
+      #Grid .PanelHeader button svg { display:block; width:14px; height:14px; flex:none; }
+
+
+      #Grid .PanelHeader .PanelSelectAll { width:16px; height:16px; margin:0 1px; padding:0; accent-color:#2563eb; cursor:pointer; }
+      #Grid .PivotNumber { display:block; width:100%; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-align:right; }
+      #Grid .PivotSubtotal { font-weight:600; background:#f8fafc; }
+
+      /* Each physical cell paints its own clipped part of a visual merged cell. */
+      #Grid .rgCell.SpanCell { padding:0px !important; border:0px !important; box-shadow:none !important; overflow:hidden !important; background:#ffffff !important; }
+      #Grid .SpanClip { display:block; position:absolute; inset:0px; overflow:hidden; padding:0px; margin:0px; pointer-events:none; }
+      #Grid .SpanCanvas {
+         position:absolute; display:flex; align-items:center; justify-content:center; padding:0px 4px; margin:0px; box-sizing:border-box; background:#ffffff;
+         border-right:1px solid #d7dee9; border-bottom:1px solid #d7dee9; overflow:hidden; white-space:nowrap; font-size:12px; line-height:20px;
+         }
+      #Grid .SpanLabel { display:block; min-width:0px; max-width:100%; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; line-height:20px; }
+      #Grid .SpanNumber { justify-content:flex-end; background:#f3f4f6; font-variant-numeric:tabular-nums; }
+
+      /* Heights: row geometry is owned by rowDefinitions, never by a fixed CSS height. */
+      #Grid.Heights .rgCell { height:100% !important; min-height:20px !important; padding-top:0 !important; padding-bottom:0 !important; line-height:20px !important; }
+      #Grid.Heights .rgCell.WrapCell { padding:0 4px !important; }
+      .WrapText { display:block; width:100%; margin:0; padding:0; height:auto; min-height:20px;
+         white-space:normal; word-break:normal; overflow-wrap:normal; hyphens:none; line-height:20px; font-size:12px; }
+      #PrintableHost { display:none; }
+      html.PrintableMode { height:auto; overflow:visible; }
+      body.PrintableMode { display:block; height:auto; min-height:100%; overflow:auto; }
+      body.PrintableMode #GridArea { display:block; height:auto; min-height:0; overflow:visible; width:max-content; min-width:calc(100% - 28px); }
+      body.PrintableMode #GridHost { display:none; }
+      body.PrintableMode #PrintableHost { display:block; height:auto; overflow:visible; }
+      .PrintableCaption { padding:10px; font-size:12px; color:#64748b; white-space:normal; max-width:100vw; }
+      .PrintableTable { border-collapse:collapse; table-layout:fixed; margin:0; background:#fff; font-size:12px; line-height:20px; }
+      /* Match the scrolling grid: ordinary cells stay on one line.
+         A td height is only a minimum, so wrapping here would enlarge the row. */
+      .PrintableTable th, .PrintableTable td { height:20px; padding:0 4px; border:1px solid #d7dee9;
+         vertical-align:middle; line-height:19px; white-space:nowrap; word-break:normal;
+         overflow-wrap:normal; overflow:hidden; text-overflow:ellipsis; }
+      .PrintableTable th { background:#eff6ff; font-weight:700; text-align:left; }
+      .PrintableTable .PrintGroup td { background:#f1f5f9; font-weight:700; }
+      .PrintableTable .PrintWrap { height:auto; line-height:20px; white-space:normal;
+         word-break:normal; overflow-wrap:normal; hyphens:none; text-overflow:clip; }
+      .PrintableTable .PrintNumber { text-align:right; font-variant-numeric:tabular-nums; }
+      .PrintableTable .PrintBool { text-align:center; }
+      .PrintableTable .PrintStatus { text-align:center; }
+      .PrintableTable svg { display:block; margin:0 auto; }
+      .PrintableTable .PrintRowNumber { background:#f8fafc; text-align:right; color:#64748b; }
+      .PrintableTable thead { display:table-header-group; }
+
+      @media (max-width:900px) {
+         .Toolbar { gap:7px; }
+         .Toolbar span { padding:0px 7px; border-right:0px; }
+         #Info { flex-basis:100%; padding:5px 7px 0px 7px; }
+         }
+      @media (max-width:600px) {
+         h2 { font-size:12px; }
+         .Toolbar { margin:0px 8px 8px 8px; padding:8px; border-radius:10px; }
+         .Toolbar span { width:100%; justify-content:flex-start; }
+         #GridArea { margin:0px 8px 8px 8px; border-radius:10px; }
+         }
+
+      /* Rendering-only guard for monthly leaf headers. The yearly Subtotal
+         is intentionally NOT matched. Keep leaves inside the bottom band,
+         even if a native header hook supplies a negative top / larger height.
+         Horizontal coordinates still come from the native virtual viewport. */
+      #Grid.Pivot revogr-header .actual-rgRow >
+      .rgHeaderCell[data-benchmark-pivot-month-header="true"] {
+         top:0 !important;
+         bottom:auto !important;
+         height:100% !important;
+         min-height:0 !important;
+         max-height:100% !important;
+         margin-top:0 !important;
+         margin-bottom:0 !important;
+         transform:translateX(var(--benchmark-pivot-month-header-x)) !important;
+         translate:none !important;
+      }
+   </style>
+
+<link rel='icon' type='image/svg+xml' href='data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIj4NCiAgIDxyZWN0IHdpZHRoPSI1MTIiIGhlaWdodD0iNTEyIiByeD0iNzAiIGZpbGw9IiMwYTI4NGQiLz4NCiAgIDxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDEzIDM4KSBzY2FsZSguMzYpIj4NCiAgICAgIDxkZWZzPg0KICAgICAgICAgPG1hc2sgaWQ9InJlYXItY3V0Ij4NCiAgICAgICAgICAgIDxyZWN0IHdpZHRoPSIxMzUwIiBoZWlnaHQ9IjExNjUiIGZpbGw9IndoaXRlIi8+DQogICAgICAgICAgICA8cGF0aCBkPSJNMjE0IDI4NSBMODIyIDM1NSBROTMzIDM2OSA5MzMgNDgwIEw5MzMgMTA1NSBROTMzIDExNjQgODI0IDExNTAgTDE5NCAxMDcxIFE5OCAxMDU5IDk4IDk1MCBMOTggMzgzIFE5OCAyNzIgMjE0IDI4NVoiIGZpbGw9ImJsYWNrIi8+DQogICAgICAgICA8L21hc2s+DQogICAgICA8L2RlZnM+DQogICAgICA8cGF0aCBmaWxsPSJ3aGl0ZSIgZmlsbC1ydWxlPSJldmVub2RkIiBkPSJNMzYwLC0yNDBtMjE0IDI4NSA2MDggNzBxMTExIDE0IDExMSAxMjV2NTc1cTAgMTA5LTEwOSA5NWwtNjMwLTc5cS05Ni0xMi05Ni0xMjF2LTU2N3EwLTExMSAxMTYtOTh6bS00IDg5IDE1MSAyMHEyMiAzIDIyIDI0djg0cTAgMjMtMjMgMjBsLTE1MS0yMHEtMjEtMy0yMS0yNXYtNzlxMC0yNyAyMi0yNHptMjMxIDMxIDE1MSAyMHEyMiAzIDIyIDI0djg0cTAgMjMtMjMgMjBsLTE1MS0yMHEtMjEtMy0yMS0yNXYtNzlxMC0yNyAyMi0yNHptMjMxIDMxIDE1MSAyMHEyMiAzIDIyIDI0djg0cTAgMjMtMjMgMjBsLTE1MS0yMHEtMjEtMy0yMS0yNXYtNzlxMC0yNyAyMi0yNHptLTQ2MiAxMDQgMTUxIDIwcTIyIDMgMjIgMjR2ODRxMCAyMy0yMyAyMGwtMTUxLTIwcS0yMS0zLTIxLTI1di03OXEwLTI3IDIyLTI0em0yMzEgMzEgMTUxIDIwcTIyIDMgMjIgMjR2ODRxMCAyMy0yMyAyMGwtMTUxLTIwcS0yMS0zLTIxLTI1di03OXEwLTI3IDIyLTI0em0yMzEgMzEgMTUxIDIwcTIyIDMgMjIgMjR2ODRxMCAyMy0yMyAyMGwtMTUxLTIwcS0yMS0zLTIxLTI1di03OXEwLTI3IDIyLTI0em0tNDYyIDEwNCAxNTEgMjBxMjIgMyAyMiAyNHY4NHEwIDIzLTIzIDIwbC0xNTEtMjBxLTIxLTMtMjEtMjV2LTc5cTAtMjcgMjItMjR6bTIzMSAzMSAxNTEgMjBxMjIgMyAyMiAyNHY4NHEwIDIzLTIzIDIwbC0xNTEtMjBxLTIxLTMtMjEtMjV2LTc5cTAtMjcgMjItMjR6bTIzMSAzMSAxNTEgMjBxMjIgMyAyMiAyNHY4NHEwIDIzLTIzIDIwbC0xNTEtMjBxLTIxLTMtMjEtMjV2LTc5cTAtMjcgMjItMjR6bS00NjIgMTA0IDE1MSAyMHEyMiAzIDIyIDI0djg0cTAgMjMtMjMgMjBsLTE1MS0yMHEtMjEtMy0yMS0yNXYtNzlxMC0yNyAyMi0yNHptMjMxIDMxIDE1MSAyMHEyMiAzIDIyIDI0djg0cTAgMjMtMjMgMjBsLTE1MS0yMHEtMjEtMy0yMS0yNXYtNzlxMC0yNyAyMi0yNHptMjMxIDMxIDE1MSAyMHEyMiAzIDIyIDI0djg0cTAgMjMtMjMgMjBsLTE1MS0yMHEtMjEtMy0yMS0yNXYtNzlxMC0yNyAyMi0yNHoiIG1hc2s9InVybCgjcmVhci1jdXQpIi8+DQogICAgICA8cGF0aCBmaWxsPSJ3aGl0ZSIgZmlsbC1ydWxlPSJldmVub2RkIiBkPSJtMjE0IDI4NSA2MDggNzBxMTExIDE0IDExMSAxMjV2NTc1cTAgMTA5LTEwOSA5NWwtNjMwLTc5cS05Ni0xMi05Ni0xMjF2LTU2N3EwLTExMSAxMTYtOTh6bS00IDg5IDE1MSAyMHEyMiAzIDIyIDI0djg0cTAgMjMtMjMgMjBsLTE1MS0yMHEtMjEtMy0yMS0yNXYtNzlxMC0yNyAyMi0yNHptMjMxIDMxIDE1MSAyMHEyMiAzIDIyIDI0djg0cTAgMjMtMjMgMjBsLTE1MS0yMHEtMjEtMy0yMS0yNXYtNzlxMC0yNyAyMi0yNHptMjMxIDMxIDE1MSAyMHEyMiAzIDIyIDI0djg0cTAgMjMtMjMgMjBsLTE1MS0yMHEtMjEtMy0yMS0yNXYtNzlxMC0yNyAyMi0yNHptLTQ2MiAxMDQgMTUxIDIwcTIyIDMgMjIgMjR2ODRxMCAyMy0yMyAyMGwtMTUxLTIwcS0yMS0zLTIxLTI1di03OXEwLTI3IDIyLTI0em0yMzEgMzEgMTUxIDIwcTIyIDMgMjIgMjR2ODRxMCAyMy0yMyAyMGwtMTUxLTIwcS0yMS0zLTIxLTI1di03OXEwLTI3IDIyLTI0em0yMzEgMzEgMTUxIDIwcTIyIDMgMjIgMjR2ODRxMCAyMy0yMyAyMGwtMTUxLTIwcS0yMS0zLTIxLTI1di03OXEwLTI3IDIyLTI0em0tNDYyIDEwNCAxNTEgMjBxMjIgMyAyMiAyNHY4NHEwIDIzLTIzIDIwbC0xNTEtMjBxLTIxLTMtMjEtMjV2LTc5cTAtMjcgMjItMjR6bTIzMSAzMSAxNTEgMjBxMjIgMyAyMiAyNHY4NHEwIDIzLTIzIDIwbC0xNTEtMjBxLTIxLTMtMjEtMjV2LTc5cTAtMjcgMjItMjR6bTIzMSAzMSAxNTEgMjBxMjIgMyAyMiAyNHY4NHEwIDIzLTIzIDIwbC0xNTEtMjBxLTIxLTMtMjEtMjV2LTc5cTAtMjcgMjItMjR6bS00NjIgMTA0IDE1MSAyMHEyMiAzIDIyIDI0djg0cTAgMjMtMjMgMjBsLTE1MS0yMHEtMjEtMy0yMS0yNXYtNzlxMC0yNyAyMi0yNHptMjMxIDMxIDE1MSAyMHEyMiAzIDIyIDI0djg0cTAgMjMtMjMgMjBsLTE1MS0yMHEtMjEtMy0yMS0yNXYtNzlxMC0yNyAyMi0yNHptMjMxIDMxIDE1MSAyMHEyMiAzIDIyIDI0djg0cTAgMjMtMjMgMjBsLTE1MS0yMHEtMjEtMy0yMS0yNXYtNzlxMC0yNyAyMi0yNHoiLz4NCiAgIDwvZz4NCjwvc3ZnPg=='><link rel='apple-touch-icon' href='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAYAAAA9zQYyAAAMaklEQVR4nOydS4wUxxnHv5odCbPrJEZEtmOjtfADNggsFAUUGUgUuBhpAUu+BAuJ3LF8TCQjnyIiOUcrXJKTJQS+JLFhJXwwRDHgA5sDciLMYmvzEE42j5VjJ8sjWbZTX+/U0Dv0q3qqq6u6/j9pmJmeHvb1n6///VXVv7tkiAc2TO4cEZ3nlkS0VRA9Izetk7c18raKALjHHXn7TN5uREQfdyJx5W609MHt61MXyQCChmBs0+SeKKKXKBIH5NO1BEB15klE7whBJxeuTp2jilQS9NjG/YciEb0iH24jAMwzLSLxxsLM6ROkiZagH9y4/7vSUvxIPtxBANTPJWlJXvvPzOlfl33DSNkdV2+cfF3K/2fy4TgBYIfxSNDh7toNo4vz198r84bCCr366b3rqNt9U+64mwBoCHkCeZ4WFw/f+uTsjbz9cgU9tumFrdHS3V/Ih08SAM0zKzojLy5cfftK1g6Zgu6J+ax8+CgB4A5zUtR7s0SdKmi2GaLb/Q2hMgM3mY0WF7+TZj86qbtLz0wQM3CXJ3savY/7uhzczRBCHCIAHEZai/Vp3Y8VlqPXZz5PAHiC7FPvTvapV1iO3qAJAN4wqNm+oHk4mzACCPxjR0+7MX1B9+ZmAOAdSe3GguZZc4SJRsBftvU0vCzoeAooAB6jNLxsOZbnMwPgLz0NC15p0umICwSA5ywtRbs6vGyKAGgBrOUOrwEkAFoAa7nbW9AKgPewlru0vDobgDawjgW9hgBoB2tY0MjNSGHX9i39x9/evjm+f//y7+P7C5d/R8BJVonRiX0RgRgW8dEj31sh5iJY3Beml4UOwTcPBE3VhFyGpNgZFjzEXi/BC/roywfp1SMHyTYQez0ELWiuyO++eYxcQwkbVkafoAW98NFp8hFU92yCFXRTVqNuQhd7sIL2tToPQwhWJkhBu+qdm6YNLcguBYgaKAEr4Q+6al2+emTla75YmSArNFdn0z3nkHFJ7EEKOkT/3CRK8DaEDkGXJPmHQHUfjh8fP0XHfnqK6gCCLsHY1/enbmdhJ/34rm2bIXYN6hB2kCeFOuQdIuNDacbrEHsxahzApKiDE7SuqJInO1rvyxF7Wwd1qmBa1B0C1uE/HtuYohMkfp0Py3kfjjbAojZ19ILlaJBjx9+idzP+kHn+Mmln2mJlePru8wY+tBC0o+QdgrMqthK2j2JXgzrDHokgaAep+kftz9VIeT/7dsZl726iSkPQgaAqPg9u5M1jSY762a7wJr4WBA36FPl2pm47M6ztgKADI08sRb496/0ueXcIGgxNkXfX8e38oRimQqMPDWqFq/7zh4+SLWqv0IM9U8XgCBzWxbUX1WYsY0OSGqlCbYLmQ02elxrcXmZCudoOQBbGBW0qtCW5eoJJE3x8D9GDBEYFbXOtnhK7rug/nZsn0F6MCpors0ukiX6QD6/9gT7/YqH//CtfHo3vn51YvtT5sJ4O2MWYoGPP7OEkmWcn1ue+Pja6Oj7qwNr4gTFBt3V+7zc2Px3fV/HzELx9jAhaTXwJlbJ+flDwT41/jYBZMFJoiaKuDXt5hv38v/69EBcJWBt9jAgaJ07DM+jl9+35VqG1qWvltM+gQnvEoLVR5y11xgL4hpG5HFW6G21fJ2cTFjZHM4R+LsM0UqHL5FwoG4Ol/+VhYfMt5IptXdD8y84CORdmYFGPP/4InfjVuft+n3lV3MSavqbxxkOXETtEfo9DL+ymJx57mHZpTEUwtfK6SawLWrWiTJIUe16yaGj5dLvkh/zDa7P9Yfzi/bfEXlwdRX0cHGpdlyMr64InmZddPpTc7j+CdFHdk2TbMC3930Wxt07Qab/kPLuSt3yI8d27c39bp0pncX/L8N5rRWK3Oc8niD501Xy6+L0F7UU/cur0q7QOeWK3DQZWhoTbY3lZF2oOB9qQdoCgDZBVwcvm08XPaxS8KdvhAxC0IdIWgVbJp1Og714NCLomhu0AmM6X/vyLmxQCyOXwEJUvrcOf/vJ3CgEI2mN0jgJ//vRvpUPWfZ44BsvhMXH3RNNXVwlZ92nSGAQdGHmVN2taQtlJYy6IHYIGfarYjKKTV8bmwBMEDWqjbMi6SSBoUDs2TzDR5QBWsCVqCBq0CuuCdi3/DrQLVGjQKqyfFMb50S+bv2g5AEwjXY57S3wOWknqR7JTODTetiuT1K+T6omwlbBxvg+dJ/jBtWxZc4ZNXUcauI/XAytlEvoVPFKFDLj205igy17myyQqKkt9/fg+sVI5uR34SSOCTsvIsL3kqGilsq53H/xesVyqGRrJttPNzmgiDKasdy+6FiMqvl288NBlw2BsTVMs692Vb3cpZQhhjYapM9uOT/hcy7Zb9u204nto4uJCWybW5/5uGIQ1OkiVbDvb3r1sG7LoRFXniPTQlx6MwxuLvjcV1uhrNwjZdg559zInqoP71oHP3SBk2+W9r8C7215i1ETnRKcblCV2hDV6QpklRk34dpskLVTWEcXmzw1BG0A3266JNmQTNPHzQNCG0Mm2K9uG7D9Hrl1pIOiaGOakqUwORluvrT4sWLHiGarfrpttFwoQtMfoHAUQ1gicR6cdWTas0XfgoQMjL6yRxc4jqgofT04h6MDIq9CDFb/MyWn/uSNih6BBH535G2XFbrsbAw8NjKM6Maobk3d9d9NA0KB2bM7cg6CBFVob1ohsO1AnqNCgVVgXdDLbDgDTNJZtl1wRUfcaO2TbhYPT2XZVxI7qHzZOD6zkiZ0ZFDyy7YD32XZlh1uRbRcGQQ19K++OXLv24kS2ne+5dsn/K+s5sIMT2XZ5E10Yl8Ng1PeT9f+g6tvFm2w7V2Z2lc21Y+Db7eN9tl1S7GWz7WzagaKeu9puC4Q1ekbWioy0SumSlWF0vbvOEWn88UcQ1ugjWdl2aYd9n7277ujnE489XCqskSu4zxYJ2XZ57/PUuw+D7WkJpsESrIoMij1L1E34dlOYnJaAsEaP4EN0mqDzsu18j/rSEbvNyWEQtCF0s+3yrAzjc5CjzpQE00DQNVHVa7p2PRnbVD3fUUDQnqGqe14mdchgCZanFLUcQwWC9phhD88uMmwPHIIGrQIeGjiDiYQlCDoQLkzL4f+eYFxtCZoYcoegA6JsS7D/3KLgTeXfQdCgT1OTtbKu8lsFI4JOGyUD7UNnhDPeliP4eAbk8beMtx6tV2j+gdE/bR9FdoaxsYDASNtOpx+KFKNwsVHIjAhaZ1kVsu1AnRjz0Dok8zF8m0AO3MaYh65yYqiz5KjsgtLUKDDYnGAwJui8y4VVoUoYDJMWqI4OTDgYrdDcHLc1T7doBfUgyrcjI6PdGG3bsVhcXU6kPmjKfiDXrp0Y70PzqE9R/kOTVLUyyLbzg1oGVljUfIj3cZmQbhhM/B5k2zlDbSOFbD+4urVt/Rsyqd2m1qFvNfbPf1B1Uubjkv1h8D24xTfE6MS+iBqiyemKrlFF7AsfnaayhHKkaHT6aJXpimp729AZZIr3x2BRKo1W6GFBhS8PX0Q+BLwWdBEQ/D1CEXSrV6zA0ixjanmTD7S6Qg9LWwQfSnVmsKYwhzZU+JCqM8MV+ra8X0XAOE0LPsBBnTss6L/KB48SsE5dgq9rAaoHzLGgp+WDbxJwDh3B968EFqaQFb8Vqyf2nRREWOQHvEd2N051OpG4QgC0ANZy52609AEB0AJYy4IfSB/9T3m3lgDwl/mb1858dTmXQ0TvEAA+09NwLGgh6CQB4DFKw0JtkLbjsrzbRgD4x7S0G9v5QT8KTETiDQLAQ5LaFckXZJW+KO92EAD+cElW553qyYqwRtnHe40A8IhBzY4kn/x3fuaP3bUbRoUQqNLAeaIo+snNmTM/T24TaTvK4fBz8oXdBICjyGHu87eundkzuD09H3px8bD8d5YAcJPZnkbvI1XQtz45e0N0Rl6UD+cIALeYY22yRtNezEzwX7j69hX5xr2ESg3cYZY1ydrM2mEk793/+8e1ue5DT/2SOp2t0lOvJwAagj2ztBkHbs5MXc/bT1BJVm+cfF12P35AAFiGuxm3ZqZ+WGbfESrJ4vz191atnXg/EvS0fDpOANTPJdln/v5gay6P0hU6ydjG/YciEb1CmPsB6mGah7MXZk6fIE0qCVoxtmlyTxTRSxSJA4T51GA45nkKKM+aW7g6dY4qMpSgkzywYXLniOg8tyQiPoF8Rm5aJ29rCBEJYCV35O0zebshT/Q+5mVTvNLk9vWpi2SA/wMAAP//J4K/MwAAAAZJREFUAwBxj3o9AjAtRwAAAABJRU5ErkJggg=='><link rel="stylesheet" href="../grids_test.css?v=7"><meta name="robots" content="noindex,follow"><meta name="description" content="Interactive revogrid benchmark test harness. Use CompareGrids summary and detailed results to interpret measurements."></head>
+
+<body data-cg-layout="revogrid">
+   <header class="cg-header">
+      <a aria-label="CompareGrids home" class="cg-brand" href="../">
+         <svg aria-hidden="true" focusable="false" viewBox="0 0 1350 1165" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+               <mask id="rear-cut">
+                  <rect fill="white" height="1165" width="1350"/>
+                  <path d="m214 285 608 70q111 14 111 125v575q0 109-109 95l-630-79q-96-12-96-121V383q0-111 116-98z" fill="black"/>
+               </mask>
+            </defs>
+            <path d="m570 90 583 80q112 8 112 117v603q0 104-99 86l-618-80q-103-12-103-116V201q0-126 125-111zm-11 94 140 20q22 3 22 24v114q0 23-23 20l-140-20q-21-3-21-25V208q0-27 22-24zm231 31 140 20q22 3 22 24v114q0 23-23 20l-140-20q-21-3-21-25V239q0-27 22-24zm231 31 140 20q22 3 22 24v114q0 23-23 20l-140-20q-21-3-21-25V270q0-27 22-24zM559 415l140 20q22 3 22 24v114q0 23-23 20l-140-20q-21-3-21-25V439q0-27 22-24zm231 31 140 20q22 3 22 24v114q0 23-23 20l-140-20q-21-3-21-25V470q0-27 22-24zm231 31 140 20q22 3 22 24v114q0 23-23 20l-140-20q-21-3-21-25V501q0-27 22-24zM559 646l140 20q22 3 22 24v114q0 23-23 20l-140-20q-21-3-21-25V670q0-27 22-24zm231 31 140 20q22 3 22 24v114q0 23-23 20l-140-20q-21-3-21-25V701q0-27 22-24zm231 31 140 20q22 3 22 24v114q0 23-23 20l-140-20q-21-3-21-25V732q0-27 22-24z" fill="white" fill-rule="evenodd" mask="url(#rear-cut)"/>
+            <path d="m214 285 608 70q111 14 111 125v575q0 109-109 95l-630-79q-96-12-96-121V383q0-111 116-98zm-4 89 151 20q22 3 22 24V558q0 23-23 20l-151-20q-21-3-21-25V398q0-27 22-24zm231 31 151 20q22 3 22 24V589q0 23-23 20l-151-20q-21-3-21-25V429q0-27 22-24zm231 31 151 20q22 3 22 24V620q0 23-23 20l-151-20q-21-3-21-25V460q0-27 22-24zM210 596l151 20q22 3 22 24V780q0 23-23 20l-151-20q-21-3-21-25V620q0-27 22-24zm231 31 151 20q22 3 22 24V811q0 23-23 20l-151-20q-21-3-21-25V651q0-27 22-24zm231 31 151 20q22 3 22 24V842q0 23-23 20l-151-20q-21-3-21-25V682q0-27 22-24zM210 818l151 20q22 3 22 24v140q0 23-23 20l-151-20q-21-3-21-25V842q0-27 22-24zm231 31 151 20q22 3 22 24v140q0 23-23 20l-151-20q-21-3-21-25V873q0-27 22-24zm231 31 151 20q22 3 22 24v140q0 23-23 20l-151-20q-21-3-21-25V904q0-27 22-24z" fill="white" fill-rule="evenodd"/>
+         </svg>
+         <span>Compare<span>Grids</span></span>
+      </a>
+      <nav aria-label="Main navigation">
+         <a href="../">Results</a>
+         <a href="../details">Detailed results</a>
+         <a href="../features">Features</a>
+         <a href="../methodology">Methodology</a>
+         <a href="../how-to-choose">How to choose</a>
+         <a href="../glossary">Glossary</a>
+         <a href="../blog">Blog</a>
+         <a href="../about">About</a>
+      </nav>
+      <a class="cg-cta" href="../submit-grid">Submit a grid &#8599;</a>
+   </header>
+   <main class="cg-main">
+      <section aria-label="Benchmark overview" class="cg-summary">
+         <div>
+            <h1><a href="https://rv-grid.com/" target="_blank" rel="noopener">RevoGrid</a> benchmarks</h1>
+   <h2>Benchmarks for RevoGrid with 1,000 - 5,000,000 rows and features Sort, Filter, Group, Export, Scroll, Collapse, Collapse all and also with 400 columns and cell span, automatic row heights, Printable and Delete / Copy / Add / Change</h2>
+         </div>
+         <div aria-label="Benchmark scores" class="cg-scores">
+            <a class="cg-download" href="download/revogrid">Download<br />test page</a>
+            <a class="cg-download" href="data/grid-data-json.zip">Download<br />json data</a>
+            <dl class="cg-score"><dt>Rank</dt><dd class="rank">13</dd></dl>
+            <dl class="cg-score"><dt>Features</dt><dd>153</dd></dl>
+            <dl class="cg-score"><dt>Total score</dt><dd>1,576</dd></dl>
+            <dl class="cg-score"><dt>Difference to top</dt><dd class="negative">-1,399</dd></dl>
+         </div>
+      </section>
+   <div class="Toolbar">
+      <span><label>None:</label>
+         <button onclick="Start('grid-data-1000.js',0,'1k none')">1k</button><button onclick="Start('grid-data-10000.js',0,'10k none')">10k</button>
+         <button onclick="Start('grid-data-100000.js',0,'100k none')">100k</button><button onclick="Start('grid-data-1000000.js',0,'1M none')">1M</button><button onclick="Start('grid-data-5000000.js',0,'5M none')">5M</button>
+      </span>
+      <span><label>Sort:</label>
+         <button onclick="Start('grid-data-1000.js',2,'1k sorted')">1k</button><button onclick="Start('grid-data-10000.js',2,'10k sorted')">10k</button>
+         <button onclick="Start('grid-data-100000.js',2,'100k sorted')">100k</button><button onclick="Start('grid-data-1000000.js',2,'1M sorted')">1M</button><button onclick="Start('grid-data-5000000.js',2,'5M sorted')">5M</button>
+      </span>
+      <span><label>Filter:</label>
+         <button onclick="Start('grid-data-1000.js',1,'1k filtered')">1k</button><button onclick="Start('grid-data-10000.js',1,'10k filtered')">10k</button>
+         <button onclick="Start('grid-data-100000.js',1,'100k filtered')">100k</button><button onclick="Start('grid-data-1000000.js',1,'1M filtered')">1M</button><button onclick="Start('grid-data-5000000.js',1,'5M filtered')">5M</button>
+      </span>
+      <span id="GroupActions"><label>Group:</label>
+         <button onclick="Start('grid-data-1000.js',3,'1k grouped')">1k</button><button onclick="Start('grid-data-10000.js',3,'10k grouped')">10k</button>
+         <button onclick="Start('grid-data-100000.js',3,'100k grouped')">100k</button><button onclick="Start('grid-data-1000000.js',3,'1M grouped')">1M</button><button onclick="Start('grid-data-5000000.js',3,'5M grouped')">5M</button>
+      </span>
+      <span><label>Cols:</label>
+         <button onclick="Start('grid-data-1000.js',4,'1k columns')">1k</button><button onclick="Start('grid-data-10000.js',4,'10k columns')">10k</button>
+         <button onclick="Start('grid-data-100000.js',4,'100k columns')">100k</button><button onclick="Start('grid-data-1000000.js',4,'1M columns')">1M</button><button onclick="Start('grid-data-5000000.js',4,'5M columns')">5M</button>
+      </span>
+      <span><label>Span:</label>
+         <button onclick="Start('grid-data-1000.js',5,'1k span')">1k</button><button onclick="Start('grid-data-10000.js',5,'10k span')">10k</button>
+         <button onclick="Start('grid-data-100000.js',5,'100k span')">100k</button><button onclick="Start('grid-data-1000000.js',5,'1M span')">1M</button><button onclick="Start('grid-data-5000000.js',5,'5M span')">5M</button>
+      </span>
+      <span><label>Heights:</label>
+         <button onclick="Start('grid-data-1000.js',6,'1k heights')">1k</button>
+         <button onclick="Start('grid-data-10000.js',6,'10k heights')">10k</button>
+         <button onclick="Start('grid-data-100000.js',6,'100k heights')">100k</button>
+         <button onclick="Start('grid-data-1000000.js',6,'1M heights')">1M</button>
+         <button onclick="Start('grid-data-5000000.js',6,'5M heights')">5M</button>
+      </span>
+      <span><label>Functions:</label>
+         <button onclick="Scroll(1)">Scroll down</button>
+         <button onclick="Collapse()">Collapse</button>
+         <button onclick="CollapseAll(1,0)">Collapse all</button>
+         <button id="DeleteButton" onclick="Delete()" disabled>Delete</button>
+         <button id="CopyButton" onclick="Copy()" disabled>Copy</button>
+         <button id="AddButton" onclick="Add()" disabled>Add</button>
+         <button id="ChangeButton" onclick="Change()" disabled>Change</button>
+         <button id="DelColsButton" onclick="DelCols()" disabled>Delete cols</button>
+         <button id="AddColsButton" onclick="AddCols()" disabled>Add cols</button>
+         <button id="ExportButton" onclick="Export()" disabled title="Native RevoGrid Pro XLSX export">Export to XLSX</button>
+         <button id="PrintableButton" onclick="Printable()" disabled title="Create a complete paginated PDF of the current projected rows and columns, with a rendered preview">Printable</button>
+      </span>
+      <span id="Info"></span>
+   </div>
+   <div id="GridArea">
+      <div id="GroupToolbar"></div>
+      <div id="GridHost"></div>
+      <div id="PrintableHost" aria-label="Printable grid"></div>
+      <div id="Totals">The grid is not loaded yet.</div>
+   </div>
+   </main>
+
+   <script>
+var loadBusy=false;
+var Grid = null, Rows = null, Name = null, PlainName = null, CurrentAction = 0, CreateToken = 0;
+var selectedRows = new WeakSet(), totalsTimer = null, totalsToken = 0, totalsSuspended = false;
+
+function info(s){ document.getElementById("Info").innerHTML = s; }
+
+const STATUS_NAMES = ["Pending","Completed","Failed","Cancelled"];
+const MONTH_NAMES = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+const CURRENCIES = ["AUD","BRL","CAD","CHF","CNY","EUR","GBP","HKD","INR","JPY","KRW","MXN","SGD","USD"];
+const PAYMENT_TYPES = ["Card Payment","Bank Transfer","Cash Withdrawal","Direct Debit"];
+const CHANNELS = ["Online Banking","Mobile Application","ATM","POS Terminal","Direct Debit System","Bank Branch","Online Payment Gateway","Manual Entry"];
+const PERFORMED_BY = ["Olivia Bennett","James Bennett","Sophia Bennett","Daniel Brooks","Emma Brooks","Noah Sullivan"];
+const OWN_ACCOUNTS = ["Everyday Checking","Household Checking","Emergency Savings","Travel Wallet Europe","United Kingdom Expenses","Canada Expenses","Asia Travel Wallet","Brokerage Settlement","Business Operating","Tax Reserve"];
+const OWN_NUMBERS = ["10456789013","20345678903","31876543215","42765432116","53654321105","64543210996","75432109885","86321098765","97210987654","10987654326"];
+const OWN_CURRENCIES = ["USD","USD","USD","EUR","GBP","CAD","JPY","USD","USD","USD"];
+const USD_PER_UNIT = [0.72247024,0.19650567,0.72629807,1.23904721,0.14908072,1.16520000,1.35649258,0.12751428,0.01051411,0.00652444,0.00074839,0.05916282,0.79152232,1.00000000];
+const STATUS_ICONS = [
+   '<svg width="17" height="17" viewBox="0 0 17 17" xmlns="http://www.w3.org/2000/svg"><path d="m8.5 1.5a7 7 0 1 0 0 14a7 7 0 1 0 0-14z" fill="#fff4cc" stroke="#f59e0b" stroke-width="1.5"/><path d="m8.5 4.5v4l2.5 1.5" fill="none" stroke="#d97706" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+   '<svg width="17" height="17" viewBox="0 0 17 17" xmlns="http://www.w3.org/2000/svg"><path d="m8.5 1.5a7 7 0 1 0 0 14a7 7 0 1 0 0-14z" fill="#dcfce7" stroke="#22c55e" stroke-width="1.5"/><path d="m5 8.5 2.3 2.3 4.7-4.6" fill="none" stroke="#15803d" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+   '<svg width="17" height="17" viewBox="0 0 17 17" xmlns="http://www.w3.org/2000/svg"><path d="m8.5 1.5a7 7 0 1 0 0 14a7 7 0 1 0 0-14z" fill="#fee2e2" stroke="#ef4444" stroke-width="1.5"/><path d="m8.5 4.8v4.3" fill="none" stroke="#b91c1c" stroke-width="1.7" stroke-linecap="round"/><path d="m7.6 11.7a.9.9 0 1 0 1.8 0a.9.9 0 1 0-1.8 0z" fill="#b91c1c"/></svg>',
+   '<svg width="17" height="17" viewBox="0 0 17 17" xmlns="http://www.w3.org/2000/svg"><path d="m8.5 1.5a7 7 0 1 0 0 14a7 7 0 1 0 0-14z" fill="#f3f4f6" stroke="#9ca3af" stroke-width="1.5"/><path d="m5.8 5.8 5.4 5.4m0-5.4-5.4 5.4" fill="none" stroke="#000" stroke-width="1.7" stroke-linecap="round"/></svg>'
+   ];
+const INTEGER_FORMAT = new Intl.NumberFormat("en-US",{ maximumFractionDigits:0 });
+const MONEY_FORMAT = new Intl.NumberFormat("en-US",{ minimumFractionDigits:2, maximumFractionDigits:2 });
+const FLEX_NUMBER_FORMAT = new Intl.NumberFormat("en-US",{ maximumFractionDigits:2 });
+
+
+// Do not identify group headers with !Array.isArray(model): export can clone
+// ordinary array records into objects with keys "0", "1", etc.
+function isGroupRow(row){
+   return !!row && Object.prototype.hasOwnProperty.call(row,"__rvgr-name");
+}
+function isDataRow(row){
+   return !!row && typeof row=="object" && !isGroupRow(row) &&
+      Object.prototype.hasOwnProperty.call(row,"0") &&
+      Object.prototype.hasOwnProperty.call(row,"13");
+}
+function groupDepth(row){
+   var depth=Number(row && row["__rvgr-depth"]);
+   return Number.isFinite(depth)?Math.max(0,Math.min(7,depth)):0;
+}
+function groupLabel(row){
+   return String(row && row["__rvgr-name"] != null ? row["__rvgr-name"] : "");
+}
+
+function signedAmount(row){ return row[4] ? Number(row[5]) : -Number(row[5]); }
+function transactionTime(row){ return Date.UTC(Number(row[1])+2000,Number(row[2]),Number(row[3])); }
+function transactionDate(row){ return (Number(row[2])+1)+"/"+Number(row[3])+"/"+(Number(row[1])+2000); }
+function dateInputValue(row){ return (Number(row[1])+2000)+"-"+String(Number(row[2])+1).padStart(2,"0")+"-"+String(Number(row[3])).padStart(2,"0"); }
+function calculatedDate(row,index){
+   var d = new Date(Number(row[1])+2000,Number(row[2])-Number(row[9]),Number(row[3])-index);
+   return String(d.getMonth()+1).padStart(2,"0")+"/"+String(d.getDate()).padStart(2,"0")+"/"+d.getFullYear();
+}
+function accountValue(index,column){
+   var accounts=typeof ACCOUNTS!="undefined" ? ACCOUNTS : window.ACCOUNTS;
+   return accounts && accounts[index] ? accounts[index][column] : column==0 ? "Account "+index : "";
+}
+function stopEvent(event){ event.preventDefault(); event.stopPropagation(); }
+
+function textTemplate(getter,className){
+   return function(h,props){ return h("span",{ class:"CellText "+(className||"") },String(getter(props.model,props)??"")); };
+}
+function moneyTemplate(getter,format){
+   return function(h,props){
+      var value = Number(getter(props.model,props)||0);
+      return h("span",{ class:"CellText CellRight "+(value<0?"MoneyMinus":"MoneyPlus") },format.format(value));
+   };
+}
+function statusTemplate(h,props){
+   var value=Number(props.model[0]);
+   return h("span",{ class:"StatusCell", title:STATUS_NAMES[value]||"", "aria-label":STATUS_NAMES[value]||"", innerHTML:STATUS_ICONS[value]||"" });
+}
+function booleanIcon(h,value){
+   return h("svg",{ width:14, height:14, viewBox:"0 0 16 16", "aria-hidden":"true", focusable:"false" },[
+      h("rect",{ x:1.5, y:1.5, width:13, height:13, rx:2, fill:value?"#2563eb":"#ffffff", stroke:value?"#2563eb":"#94a3b8", "stroke-width":1 }),
+      value ? h("path",{ d:"M4 8l2.5 2.5L12 5", fill:"none", stroke:"#ffffff", "stroke-width":1.7, "stroke-linecap":"round", "stroke-linejoin":"round" }) : null
+      ]);
+}
+function boolTemplate(getter){
+   return function(h,props){
+      var value=!!getter(props.model,props);
+      return h("span",{ class:"BoolCell", role:"img", "aria-label":value?"Checked":"Unchecked" },booleanIcon(h,value));
+      };
+}
+
+// ==== Native row-selection and source-update benchmarks ====
+// Public APIs:
+// https://pro.rv-grid.com/api/row-select/
+// https://rv-grid.com/guide/api/revoGrid
+// RevoGrid's public structural update API is `source`, not addRows/copyRows/
+// deleteRows. The application prepares a new source; RevoGrid commits it and
+// owns sort/filter/group/viewport reconstruction. No invented CRUD methods,
+// no writes into a provider store. Delete/Copy and Panel use the same
+// selection adapter; native RowSelectPlugin is optional.
+
+var dataBusy=false, rowSelectionPlugin=null, panelSelectedCount=0;
+function selectionConstructor(){
+   // A bundle can export only the umbrella SelectionPlugin. Register it if the
+   // individual RowSelectPlugin is not exported; locate the child by its API.
+   var pro=window.RevoGridPro||{};
+   return typeof pro.RowSelectPlugin=="function" ? pro.RowSelectPlugin :
+      typeof pro.SelectionPlugin=="function" ? pro.SelectionPlugin : null;
+}
+function hasNativeRowSelection(plugin){
+   plugin=arguments.length?plugin:rowSelectionPlugin;
+   return !!plugin && typeof plugin.setSelectedIndexes=="function" &&
+      typeof plugin.getSelectedIndexes=="function";
+}
+function operationBusy(){
+   return dataBusy || loadBusy || collapseBusy || exportBusy || printableBusy ||
+      printableState || (scrollPos!=null && scrollPos<=scrollCount) ||
+      (collapsePos!=null && collapsePos<collapseCount);
+}
+function errorInfo(error){
+   console.error(error);
+   document.getElementById("Info").textContent=error.message||String(error);
+}
+function nativeSelection(){
+   if(!hasNativeRowSelection())
+      throw new Error("This native selection benchmark requires RowSelectPlugin "+
+         "with setSelectedIndexes/getSelectedIndexes in revogrid.js. "+
+         "Panel selection still works, but is not substituted in the benchmark.");
+   return rowSelectionPlugin;
+}
+function selectionIndexes(){
+   var all=nativeSelection().getSelectedIndexes();
+   if(!all || typeof all.get!="function") throw new Error("Unsupported RowSelectPlugin selection API.");
+   return all.get("rgRow")||new Set();
+}
+
+function panelSelectionState(){
+   var total=Rows?Rows.length:0,count=Math.max(0,Math.min(total,panelSelectedCount));
+   return {count:count,total:total,checked:total>0&&count===total,
+      mixed:count>0&&count<total};
+}
+function updatePanelSelectionHeader(){
+   if(!Grid || typeof Grid.querySelectorAll!="function")return;
+   var state=panelSelectionState();
+   // Only our own input is updated. Grid.refresh("rgRow") does not render headers.
+   for(var input of Grid.querySelectorAll(".PanelSelectAll")){
+      input.checked=state.checked;
+      input.indeterminate=state.mixed;
+      var aria=state.mixed?"mixed":state.checked?"true":"false";
+      var title=state.checked?"Select — clear selection":"Select — select all rows";
+      if(input.getAttribute("aria-checked")!==aria)input.setAttribute("aria-checked",aria);
+      if(input.title!==title)input.title=title;
+      if(input.getAttribute("aria-label")!==title)input.setAttribute("aria-label",title);
+   }
+}
+function synchronizeSelection(){
+   if(!hasNativeRowSelection() || CurrentAction==7)return;
+   selectedRows=new WeakSet();panelSelectedCount=0;
+   for(var index of selectionIndexes())if(Rows[index]){
+      selectedRows.add(Rows[index]);panelSelectedCount++;
+   }
+   updatePanelSelectionHeader();
+}
+
+function setSelection(indexes){
+   nativeSelection().setSelectedIndexes("rgRow",indexes);
+   synchronizeSelection();
+}
+function* rowIndexes(count,test){
+   for(var i=0;i<count;i++) if(!test || test(i)) yield i;
+}
+function panelSelectionIndexes(){
+   if(hasNativeRowSelection())return new Set(selectionIndexes());
+   var indexes=new Set();
+   for(var i=0;i<(Rows||[]).length;i++)if(selectedRows.has(Rows[i]))indexes.add(i);
+   return indexes;
+}
+function setPanelSelection(indexes){
+   if(hasNativeRowSelection()){setSelection(indexes);return;}
+   selectedRows=new WeakSet();panelSelectedCount=0;
+   for(var index of indexes)if(Rows[index]&&!selectedRows.has(Rows[index])){
+      selectedRows.add(Rows[index]);panelSelectedCount++;
+   }
+   updatePanelSelectionHeader();
+}
+async function installRowSelection(grid){
+   if(Grid!==grid || CurrentAction==7)return;
+   try{
+      // Do not require an exported constructor or instanceof: SelectionPlugin
+      // can install a RowSelectPlugin child not exported by the local bundle.
+      var plugins=await grid.getPlugins();
+      if(Grid!==grid)return;
+      rowSelectionPlugin=plugins.find(function(p){return hasNativeRowSelection(p);})||null;
+      if(!grid._benchmarkSelectionListener){
+         grid._benchmarkSelectionListener=true;
+         grid.addEventListener("rowselected",function(){
+            if(Grid===grid && !dataBusy && hasNativeRowSelection()){
+               synchronizeSelection();grid.refresh("rgRow");
+            }
+         });
+      }
+      if(hasNativeRowSelection())synchronizeSelection();
+      updateDataButtons();
+      await grid.refresh("rgRow");
+   }catch(error){
+      if(Grid===grid){rowSelectionPlugin=null;updateDataButtons();}
+      console.warn("Native row-selection discovery failed; Panel selection remains available.",error);
+   }
+}
+function updateDataButtons(){
+   updateColumnButtons();
+   for(var name of ["Delete","Copy","Add","Change"]){
+      var b=document.getElementById(name+"Button");
+      if(!b) continue;
+      b.disabled=!Grid || loadBusy || dataBusy || CurrentAction==7;
+      b.title=CurrentAction==7 ? "These transaction benchmarks operate in the non-pivot grid." :
+         "All source records, including filtered/collapsed rows. Source-update API; separate Action / DOM estimate / confirmation / wall timings."+
+         ((name=="Delete"||name=="Copy") ?
+          (hasNativeRowSelection() ? " Native RowSelectPlugin selection." :
+           " Application-managed selection; RowSelectPlugin is not required.") : "");
+   }
+}
+function panelHeaderProperties(){
+   // Do not override the position/transform/size managed by RevoGrid.
+   return {class:{PanelHeaderCell:true}};
+}
+function panelActionIcon(h,action){
+   var paths={
+      delete:"M4 4l8 8M12 4l-8 8"
+   };
+   var children=action=="copy" ? [
+      h("rect",{x:5.5,y:5.5,width:8,height:8,rx:0.5}),
+      h("path",{d:"M10.5 4V2.5h-8v8H4"})
+   ] : [
+      h("path",{d:paths[action]})
+   ];
+   return h("svg",{width:14,height:14,viewBox:"0 0 16 16",fill:"none",
+      stroke:"currentColor","stroke-width":1.25,"stroke-linecap":"round",
+      "stroke-linejoin":"round","aria-hidden":"true",focusable:"false"},children);
+}
+
+function panelHeaderTemplate(h){
+   function button(label,action,fn,cls){
+      return h("button",{type:"button",class:cls||"",title:label,"aria-label":label,
+         onMouseDown:stopEvent,onPointerDown:stopEvent,
+         onClick:function(e){stopEvent(e);fn();}},panelActionIcon(h,action));
+   }
+   var state=panelSelectionState();
+   var title=state.checked?"Select — clear selection":"Select — select all rows";
+   return h("span",{class:"PanelCell PanelHeader"},[
+      h("input",{
+         type:"checkbox",class:"PanelSelectAll",checked:state.checked,
+         title:title,"aria-label":title,
+         "aria-checked":state.mixed?"mixed":state.checked?"true":"false",
+         ref:function(input){if(input)input.indeterminate=panelSelectionState().mixed;},
+         onMouseDown:function(e){e.stopPropagation();},
+         onPointerDown:function(e){e.stopPropagation();},
+         onClick:function(e){
+            e.stopPropagation();
+            // The browser may already have toggled checked. The authoritative
+            // state comes from selected rows, never from this tentative DOM value.
+            if(operationBusy()){e.preventDefault();updatePanelSelectionHeader();return;}
+            PanelSelect();
+         }
+      }),
+      button("Delete — delete selected rows","delete",PanelDelete,"Delete"),
+      button("Copy — append one row and scroll to it","copy",PanelCopy)
+   ]);
+}
+function panelTemplate(h,props){
+   if(!isDataRow(props.model)) return "";
+   var row=props.model;
+   return h("span",{class:"PanelCell"},[
+      h("input",{type:"checkbox",checked:selectedRows.has(row),
+         title:"Select row",
+         onClick:function(e){e.stopPropagation();},
+         onChange:function(e){e.stopPropagation();ToggleRow(row,e.target.checked);}}),
+      h("button",{type:"button",class:"Delete",title:"Delete row","aria-label":"Delete row",
+         onClick:function(e){stopEvent(e);DeleteRow(row);}},"×"),
+      h("button",{type:"button",title:"Copy row above","aria-label":"Copy row above",
+         onClick:function(e){stopEvent(e);CopyRow(row);}},"⧉")
+   ]);
+}
+
+// Two quiet frame intervals plus committed async jobs. The reported elapsed
+// time of callers measuring this whole helper INCLUDES confirmation waits.
+// Data operations use it ONLY for untimed preflight; measureDataStage separates
+// callback, observed-DOM and trailing confirmation times for each measured stage.
+async function dataPaint(grid){
+   if(grid._benchmarkPivot && grid._benchmarkPivot.commit)await grid._benchmarkPivot.commit;
+   if(grid._benchmarkPivot && grid._benchmarkPivot.error)throw grid._benchmarkPivot.error;
+   await Promise.all((grid.jobsBeforeRender||[]).map(function(j){return typeof j=="function"?j():j;}));
+   await grid.refresh("rgRow");
+   await new Promise(function(resolve,reject){
+      var revision=0,last=-1,quiet=0,frame=0,ended=false;
+      var observer=new MutationObserver(function(){revision++;});
+      var pending=new Set();
+      function section(e){ return e.composedPath().find(function(n){return n.localName=="revogr-data";}); }
+      function before(e){var s=section(e);if(s)pending.add(s);revision++;}
+      function after(e){var s=section(e);if(s)pending.delete(s);revision++;}
+      function cleanup(){
+         ended=true;clearTimeout(timer);cancelAnimationFrame(frame);observer.disconnect();
+         grid.removeEventListener("beforedatarender",before,true);
+         grid.removeEventListener("afterrender",after,true);
+      }
+      function fail(message){cleanup();reject(new Error(message));}
+      function poll(){
+         if(ended)return;
+         if(Grid!==grid || !grid.isConnected)return fail("Grid changed during operation.");
+         if(document.visibilityState!="visible")return fail("Keep this tab visible while measuring.");
+         if(observer.takeRecords().length)revision++;
+         for(var s of pending)if(!s.isConnected)pending.delete(s);
+         if(grid._benchmarkPivot && grid._benchmarkPivot.error)
+            return fail(grid._benchmarkPivot.error.message);
+         var ready=!pending.size && !grid._benchmarkHeightsPending &&
+            (!grid._benchmarkPivot || grid._benchmarkPivot.ready);
+         for(var s of grid.querySelectorAll("revogr-data")){
+            if((s.type||s.getAttribute("type"))!="rgRow")continue;
+            var items=s.dataStore&&s.dataStore.get("items");
+            var viewport=s.viewportRow&&s.viewportRow.get("items");
+            var cols=s.viewportCol&&s.viewportCol.get("items");
+            if(cols&&cols.length&&items&&viewport &&
+               ((items.length&&!viewport.length)||s.querySelectorAll(".rgRow").length<viewport.length))
+               ready=false;
+         }
+         if(!ready||last!=revision){quiet=0;last=revision;}
+         else if(++quiet>=2){cleanup();resolve();return;}
+         frame=requestAnimationFrame(poll);
+      }
+      var timer=setTimeout(function(){fail("The viewport did not settle within 10 minutes.");},600000);
+      observer.observe(grid,{subtree:true,childList:true,attributes:true,characterData:true});
+      grid.addEventListener("beforedatarender",before,true);
+      grid.addEventListener("afterrender",after,true);
+      frame=requestAnimationFrame(poll);
+   });
+}
+// ==== Data benchmark timing v2 ====
+// Keep dataPaint() for preflight and for the other benchmarks. Its two quiet
+// frames are useful for staging but MUST NOT be called a data-operation time.
+//
+// The observer is installed BEFORE action(), so synchronous updates are captured.
+// actionMs: callback invocation -> callback/Promise completion. Includes data
+// preparation, and source-event/job waits performed by replaceRows(). This is
+// elapsed latency, NOT CPU time and NOT a universal "all plugins finished" event.
+// domEstimateMs: invocation -> last observed grid activity / render-request work,
+// bounded below by callback completion. Excludes the trailing quiet-frame check.
+// confirmationMs: remaining time spent confirming the stage is stable.
+// wallMs: complete stage, including confirmation. No fixed duration is subtracted.
+//
+// DOM activity is not physical paint. Two quiet frames are only a readiness
+// heuristic; unannounced work deferred longer than that cannot be ruled out.
+// Sources: https://rv-grid.com/guide/api/data
+// https://github.com/revolist/revogrid/blob/main/src/components/data/revogr-data.tsx
+// https://html.spec.whatwg.org/multipage/imagebitmap-and-animations.html#animation-frames
+function measureDataStage(grid,action){
+   return new Promise(function(resolve,reject){
+      var started=0,actionEnd=0,renderRequestEnd=0,lastActivity=0;
+      var revision=0,lastRevision=-1,quiet=0,frame=0,timer;
+      var stopped=false,prepared=false,refreshRequested=false;
+      var mutationCount=0,renderEvents=0,sourceCommitEvents=0,filterPending=false;
+      var pending=new Set(),renderedAfterRefresh=new WeakSet(),listeners=[];
+      var observer;
+      function check(){
+         if(Grid!==grid || !grid.isConnected)throw new Error("Grid changed during operation.");
+         if(document.visibilityState!="visible")
+            throw new Error("Keep this tab visible. This measurement has been discarded.");
+      }
+      function touch(){lastActivity=performance.now();revision++;}
+      function section(event){
+         return event.composedPath().find(function(n){return n && n.localName=="revogr-data";});
+      }
+      function isMainSection(node){
+         return node && (node.type||node.getAttribute("type"))=="rgRow";
+      }
+      function listen(name,fn){
+         grid.addEventListener(name,fn,true);listeners.push([name,fn]);
+      }
+      function clean(){
+         stopped=true;clearTimeout(timer);cancelAnimationFrame(frame);
+         if(observer)observer.disconnect();
+         listeners.forEach(function(p){grid.removeEventListener(p[0],p[1],true);});
+         document.removeEventListener("visibilitychange",visibility);
+      }
+      function fail(error){
+         if(stopped)return;
+         clean();reject(error instanceof Error?error:new Error(String(error)));
+      }
+      function visibility(){try{check();}catch(error){fail(error);}}
+      function viewportReady(){
+         if(!prepared || pending.size || filterPending || grid._benchmarkHeightsPending)return false;
+         var active=0;
+         for(var node of grid.querySelectorAll("revogr-data")){
+            if(!isMainSection(node) ||
+               (node.colType||node.getAttribute("col-type"))=="rowHeaders")continue;
+            var cols=node.viewportCol&&node.viewportCol.get("items");
+            if(!cols||!cols.length)continue;
+            active++;
+            var items=node.dataStore&&node.dataStore.get("items");
+            var viewport=node.viewportRow&&node.viewportRow.get("items");
+            if(!items||!viewport)return false;
+            var count=node.querySelectorAll(".rgRow").length;
+            if(items.length && (!viewport.length || !renderedAfterRefresh.has(node)))return false;
+            if(count<viewport.length || (!items.length && (viewport.length||count)))return false;
+         }
+         return active>0;
+      }
+      function poll(){
+         if(stopped)return;
+         try{
+            check();
+            var records=observer.takeRecords();
+            if(records.length){mutationCount+=records.length;touch();}
+            for(var node of pending)if(!node.isConnected)pending.delete(node);
+            if(!viewportReady()){quiet=0;lastRevision=-1;}
+            else if(lastRevision!==revision){quiet=0;lastRevision=revision;}
+            else if(++quiet>=2){
+               var finished=performance.now();
+               // Timestamp observed endpoints; never subtract a guessed 33/50 ms.
+               var domEnd=Math.max(actionEnd,renderRequestEnd,lastActivity);
+               var result={
+                  actionMs:actionEnd-started,
+                  domEstimateMs:domEnd-started,
+                  confirmationMs:finished-domEnd,
+                  wallMs:finished-started,
+                  postActionToDomMs:domEnd-actionEnd,
+                  renderEvents:renderEvents,mutations:mutationCount,
+                  sourceCommitEvents:sourceCommitEvents
+               };
+               clean();resolve(result);return;
+            }
+            frame=requestAnimationFrame(poll);
+         }catch(error){fail(error);}
+      }
+      try{
+         check();
+         observer=new MutationObserver(function(records){
+            if(stopped)return;
+            mutationCount+=records.length;touch();
+         });
+         observer.observe(grid,{subtree:true,childList:true,attributes:true,characterData:true});
+         listen("beforedatarender",function(event){
+            var node=section(event);
+            if(isMainSection(node)){pending.add(node);touch();}
+         });
+         listen("afterrender",function(event){
+            var node=section(event);
+            if(!isMainSection(node))return;
+            pending.delete(node);
+            if(refreshRequested)renderedAfterRefresh.add(node);
+            renderEvents++;touch();
+         });
+         listen("aftersourceset",function(event){
+            if(event.detail && event.detail.type && event.detail.type!="rgRow")return;
+            sourceCommitEvents++;touch();
+         });
+         listen("beforefilterapply",function(){filterPending=true;touch();});
+         listen("afterfilterapply",function(){filterPending=false;touch();});
+         ["aftertrimmed","aftersortingapply","contentsizechanged","beforerowdefinition"]
+            .forEach(function(name){listen(name,touch);});
+         document.addEventListener("visibilitychange",visibility);
+         // Failure watchdog only. A successful operation never waits for it.
+         timer=setTimeout(function(){fail(new Error("Data stage did not settle within 10 minutes."));},600000);
+         started=performance.now();lastActivity=started;
+         (async function(){
+            var value=action();
+            if(value && typeof value.then=="function")await value;
+            if(stopped)return;
+            actionEnd=performance.now();
+            check();
+            if(grid._benchmarkUpdateHeights)grid._benchmarkUpdateHeights();
+            await Promise.all((grid.jobsBeforeRender||[]).map(function(job){
+               return typeof job=="function"?job():job;
+            }));
+            if(stopped)return;
+            check();
+            refreshRequested=true;
+            await grid.refresh("rgRow");
+            if(stopped)return;
+            renderRequestEnd=performance.now();
+            prepared=true;revision++;
+         })().catch(fail);
+         frame=requestAnimationFrame(poll);
+      }catch(error){fail(error);}
+   });
+}
+
+async function runDataOperation(label,needsSelection,operation){
+   if(operationBusy())return;
+   if(!Grid||!Rows)return info("The grid is not loaded yet!");
+   if(CurrentAction==7)return info("Transaction editing benchmarks require a non-pivot grid.");
+   var grid=Grid,controls=[],oldInert=grid.inert,oldTotals=totalsSuspended;
+   var stages=[],beforeCount=Rows.length,started=0;
+   window.DataBenchmarkResult=null;
+   try{
+      if(document.visibilityState!="visible")throw new Error("Keep this tab visible while measuring.");
+      dataBusy=true;
+      controls=Array.from(document.querySelectorAll(".Toolbar button")).map(function(b){return[b,b.disabled];});
+      controls.forEach(function(p){p[0].disabled=true;});
+      grid.inert=true;clearTimeout(totalsTimer);totalsToken++;totalsSuspended=true;
+      info(label+" "+Name+" — "+INTEGER_FORMAT.format(beforeCount)+" actual source rows ...");
+      await dataPaint(grid); // Preflight (including its frame waits) is outside ALL results.
+      started=performance.now();
+      async function stage(name,action){
+         var count=Rows.length;
+         // Progress text is outside the grid observer and stage measurement.
+         info(label+" "+Name+" — "+name+" ...");
+         var measurement=await measureDataStage(grid,action);
+         stages.push(Object.assign({stage:name,rowsBefore:count,rowsAfter:Rows.length,
+            selectedRows:panelSelectedCount},measurement));
+      }
+      await operation(stage,grid);
+      var wallMs=performance.now()-started;
+      function sum(key){return stages.reduce(function(total,item){return total+item[key];},0);}
+      var actionMs=sum("actionMs"),domEstimateMs=sum("domEstimateMs");
+      var confirmationMs=sum("confirmationMs");
+      var result=window.DataBenchmarkResult={
+         schemaVersion:2,operation:label,dataset:PlainName,
+         rowsBefore:beforeCount,rowsAfter:Rows.length,
+         actionMs:actionMs,domEstimateMs:domEstimateMs,
+         confirmationMs:confirmationMs,wallMs:wallMs,
+         controllerMs:Math.max(0,wallMs-sum("wallMs")),
+         // Backward compatibility: elapsedMs STILL means elapsed wall time.
+         // Use actionMs, not elapsedMs, for the newly displayed Action metric.
+         elapsedMs:wallMs,stages:stages,date:new Date().toISOString(),
+         api:"RevoGrid source setter for structural/bulk data changes",
+         selectionAPI:hasNativeRowSelection()?"native RowSelectPlugin":
+            "application-managed selection (not native)",
+         definitions:{
+            actionMs:"Sum of stage callback latencies, including data preparation and waits inside callbacks (source event/jobs for replaceRows). Excludes stage refresh and trailing confirmation. Not CPU time or pure library API time.",
+            domEstimateMs:"Sum of invocation-to-last-observed grid activity/render-request endpoints, at least callback completion. Includes actionMs and native scheduling. NOT physical paint.",
+            confirmationMs:"Sum of trailing quiet-frame confirmation intervals after the observed endpoints. Excluded from actionMs and domEstimateMs.",
+            wallMs:"Whole operation including stage rendering, confirmation and controller overhead; excludes preflight and totals.",
+            controllerMs:"Time outside measured stage intervals, including status updates and instrumentation setup/cleanup.",
+            elapsedMs:"Legacy field: same meaning as wallMs; not the Action metric.",
+            caution:"Observer/probe overhead remains. Two quiet frames cannot prove there is no later unannounced deferred plugin work. Results depend on current source row count, not only the dataset label."
+         }
+      };
+      console.table(stages);console.log("DataBenchmarkResult",result);
+      info(label+" "+Name+": Action <b>"+actionMs.toFixed(3)+"</b> ms; "+
+         "DOM estimate <b>"+domEstimateMs.toFixed(3)+"</b> ms; "+
+         "confirmation <b>"+confirmationMs.toFixed(3)+"</b> ms; "+
+         "wall <b>"+wallMs.toFixed(3)+"</b> ms; "+
+         INTEGER_FORMAT.format(beforeCount)+" → "+INTEGER_FORMAT.format(Rows.length)+" rows"+
+         (!hasNativeRowSelection() &&
+          (needsSelection||label=="Toggle select all"||label=="Select row"||label=="Delete selected") ?
+          " — application-managed selection (not native)" : ""));
+   }catch(error){errorInfo(error);}
+   finally{
+      dataBusy=false;grid.inert=oldInert;
+      controls.forEach(function(p){p[0].disabled=p[1];});
+      totalsSuspended=oldTotals;
+      if(Grid===grid){updatePanelSelectionHeader();updateDataButtons();scheduleTotals();updateExportButton(grid);}
+   }
+}
+
+
+// ==== Add / delete columns ====
+// Public column getter/setter and commit event:
+// https://rv-grid.com/guide/api/revoGrid
+// Added columns have the Cols (action=4) schema, but NO calculated values.
+// Missing row properties are intentionally left missing: 400 columns must not
+// allocate 400 values per payment in a multi-million-row benchmark.
+function updateColumnButtons(){
+   for(var name of ["DelCols","AddCols"]){
+      var button=document.getElementById(name+"Button");
+      if(!button)continue;
+      button.disabled=!Grid || loadBusy || dataBusy || CurrentAction==7;
+      button.title=CurrentAction==7 ?
+         "Pivot owns its generated column schema; column editing is unavailable." :
+         name=="DelCols" ? "Delete up to 400 last non-fixed columns; keep all pinned columns." :
+         "Append 100 sets of empty Text / Num / Date / Bool columns (400 total).";
+   }
+}
+function rememberExtraColumnIndex(grid,columns){
+   var index=grid._benchmarkExtraColumnIndex||0;
+   // Never reuse deleted properties: an edited checkbox in a removed column
+   // must not become checked in a newly added, otherwise empty column.
+   columns.forEach(function(column){
+      var match=/^__(?:text|num|date|bool)(\d+)$/.exec(String(column.prop));
+      if(match)index=Math.max(index,Number(match[1]));
+   });
+   grid._benchmarkExtraColumnIndex=index;
+   return index;
+}
+function emptyColsColumns(grid,columns){
+   var first=rememberExtraColumnIndex(grid,columns);
+   var extra=buildColumns(4).filter(function(column){
+      return /^__(text|num|date|bool)\d+$/.test(String(column.prop));
+   });
+   extra.forEach(function(column,offset){
+      var match=/^__(text|num|date|bool)(\d+)$/.exec(String(column.prop));
+      var kind=match[1],index=first+Math.floor(offset/4)+1;
+      var prop="__"+kind+index;
+      column.prop=prop;
+      column.name=({text:"Text",num:"Num",date:"Date",bool:"Bool"})[kind]+index;
+      column._benchmarkBlankKind=kind;
+      // Replace every formula-bearing callback inherited from action=4.
+      column.cellParser=function(row){return kind=="bool"?!!row[prop]:(row[prop]??"");};
+      column.cellTemplate=kind=="bool" ?
+         boolTemplate(function(row){return !!row[prop];}) :
+         textTemplate(function(row){return row[prop]??"";},kind=="num"?"CellRight":"");
+      column.cellCompare=function(unused,a,b){
+         var av=a[prop],bv=b[prop];
+         if(av==null||av==="")return bv==null||bv===""?0:-1;
+         if(bv==null||bv==="")return 1;
+         return av===bv?0:av>bv?1:-1;
+      };
+   });
+   grid._benchmarkExtraColumnIndex=first+100;
+   return extra;
+}
+async function commitColumns(grid,columns){
+   await grid.clearFocus();
+   await new Promise(function(resolve,reject){
+      var timer;
+      function cleanup(){clearTimeout(timer);grid.removeEventListener("aftercolumnsset",committed);}
+      function committed(){cleanup();resolve();}
+      grid.addEventListener("aftercolumnsset",committed);
+      timer=setTimeout(function(){
+         cleanup();reject(new Error("Column update did not commit within 60 seconds."));
+      },60000);
+      try{grid.columns=columns;}catch(error){cleanup();reject(error);}
+   });
+   await Promise.all((grid.jobsBeforeRender||[]).map(function(job){
+      return typeof job=="function"?job():job;
+   }));
+}
+async function runColumnOperation(adding){
+   if(operationBusy())return;
+   if(!Grid||!Rows)return info("The grid is not loaded yet!");
+   if(CurrentAction==7)return info("Pivot owns its generated columns; use a non-pivot grid.");
+   var grid=Grid,label=adding?"Add cols":"Delete cols",controls=[];
+   var oldInert=grid.inert,oldTotals=totalsSuspended;
+   window.ColumnBenchmarkResult=null;
+   try{
+      dataBusy=true;
+      controls=Array.from(document.querySelectorAll(".Toolbar button")).map(function(b){return[b,b.disabled];});
+      controls.forEach(function(pair){pair[0].disabled=true;});
+      grid.inert=true;clearTimeout(totalsTimer);totalsToken++;totalsSuspended=true;
+      info(label+" "+Name+" ...");
+      await dataPaint(grid);
+      var columns=await grid.getColumns(),before=columns.length,changed=0;
+      var measurement=await measureDataStage(grid,async function(){
+         rememberExtraColumnIndex(grid,columns);
+         var next;
+         if(adding){
+            var extra=emptyColsColumns(grid,columns);
+            // Insert before pinned-end columns in the authored schema as well.
+            var end=columns.findIndex(function(c){return c.pin=="colPinEnd";});
+            if(end<0)end=columns.length;
+            next=columns.slice(0,end).concat(extra,columns.slice(end));
+            changed=extra.length;
+         }else{
+            var remove=new Set();
+            for(var i=columns.length-1;i>=0&&remove.size<400;i--){
+               var column=columns[i];
+               if(column.pin!="colPinStart"&&column.pin!="colPinEnd")remove.add(i);
+            }
+            changed=remove.size;
+            next=columns.filter(function(column,index){return !remove.has(index);});
+         }
+         if(changed){
+            await commitColumns(grid,next);
+            // The previous horizontal offset may be beyond the new last column.
+            if(!adding)await grid.scrollToCoordinate({x:0});
+         }
+      });
+      window.ColumnBenchmarkResult=Object.assign({
+         operation:label,dataset:PlainName,columnsBefore:before,
+         columnsAfter:before+(adding?changed:-changed),changedColumns:changed,
+         api:"RevoGrid columns setter",date:new Date().toISOString()
+      },measurement);
+      console.log("ColumnBenchmarkResult",window.ColumnBenchmarkResult);
+      info(label+" "+Name+": <b>"+changed+"</b> columns; "+
+         before+" → "+window.ColumnBenchmarkResult.columnsAfter+
+         "; Action <b>"+measurement.actionMs.toFixed(3)+"</b> ms; "+
+         "DOM estimate <b>"+measurement.domEstimateMs.toFixed(3)+"</b> ms; "+
+         "confirmation <b>"+measurement.confirmationMs.toFixed(3)+"</b> ms; "+
+         "wall <b>"+measurement.wallMs.toFixed(3)+"</b> ms");
+   }catch(error){errorInfo(error);}
+   finally{
+      dataBusy=false;grid.inert=oldInert;totalsSuspended=oldTotals;
+      controls.forEach(function(pair){pair[0].disabled=pair[1];});
+      if(Grid===grid){updateDataButtons();updatePanelSelectionHeader();scheduleTotals();updateExportButton(grid);}
+   }
+}
+function DelCols(){return runColumnOperation(false);}
+function AddCols(){return runColumnOperation(true);}
+
+function clonePayment(row){
+   var copy=Array.isArray(row)?row.slice():Object.assign({},row);
+   // Preserve editable Bool1…Bool100; do not copy native selection/group metadata.
+   Object.keys(row).forEach(function(key){if(/^__bool\d+$/.test(key))copy[key]=row[key];});
+   return copy;
+}
+function blankPayment(now){
+   var row=new Array(14).fill(0);
+   row[1]=now.getFullYear()-2000;row[2]=now.getMonth();row[3]=now.getDate();
+   if(CurrentAction==4||CurrentAction==5)
+      for(var i=1;i<=100;i++)row["__bool"+i]=0;
+   return row;
+}
+async function replaceRows(next,selected){
+   // Setting the public source property is the documented structural update API.
+   // Never splice Rows or mutate RevoGrid's internal store in place.
+   if(hasNativeRowSelection())setSelection([]);
+   else {selectedRows=new WeakSet();panelSelectedCount=0;}
+   Rows=next;
+   updatePanelSelectionHeader();
+   var grid=Grid;
+   await new Promise(function(resolve,reject){
+      var timer;
+      function clean(){clearTimeout(timer);grid.removeEventListener("aftersourceset",committed);}
+      function committed(event){
+         if(event.detail && event.detail.type && event.detail.type!="rgRow")return;
+         clean();resolve();
+      }
+      grid.addEventListener("aftersourceset",committed);
+      timer=setTimeout(function(){clean();reject(new Error("Source update did not commit."));},600000);
+      try{grid.source=Rows;}catch(error){clean();reject(error);}
+   });
+   await Promise.all((grid.jobsBeforeRender||[]).map(function(j){return typeof j=="function"?j():j;}));
+   if(selected)setPanelSelection(selected);
+}
+async function deleteSelectedRows(){
+   var selected=panelSelectionIndexes(),next=[];
+   for(var i=0;i<Rows.length;i++)if(!selected.has(i))next.push(Rows[i]);
+   await replaceRows(next,[]);
+}
+function Delete(){
+   return runDataOperation("Delete",true,async function(stage){
+      var count=Rows.length;
+      await stage("Select all",function(){setPanelSelection(rowIndexes(count));});
+      await stage("Deselect first, last and 10%…90%",function(){
+         var keep=new Set();
+         if(count){keep.add(0);keep.add(count-1);}
+         for(var p=1;p<=9&&count;p++)keep.add(Math.floor((count-1)*p/10));
+         setPanelSelection(rowIndexes(count,function(i){return !keep.has(i);}));
+      });
+      await stage("Delete selected (source API)",deleteSelectedRows);
+   });
+}
+function Copy(){
+   return runDataOperation("Copy",true,async function(stage){
+      var original,count=Rows.length,added=0;
+      // "Even" and "odd" mean one-based source row numbers; new copies are never
+      // candidates for the second pass. Sort/filter/group projections are preserved.
+      await stage("Snapshot originals and select even rows",function(){
+         original=Rows.slice(); // Include snapshot construction in Action time.
+         setPanelSelection(rowIndexes(count,function(i){return i%2==1;}));
+      });
+      await stage("Copy selected to beginning (source API)",async function(){
+         var selected=panelSelectionIndexes(),copies=[];
+         for(var i=0;i<count;i++)if(selected.has(i))copies.push(clonePayment(original[i]));
+         added=copies.length;
+         await replaceRows(copies.concat(original),[]);
+      });
+      await stage("Select original odd rows",function(){
+         setPanelSelection((function*(){for(var i=0;i<count;i+=2)yield added+i;})());
+      });
+      await stage("Copy selected to end (source API)",async function(){
+         var selected=panelSelectionIndexes(),copies=[];
+         for(var i=0;i<count;i++)if(selected.has(added+i))copies.push(clonePayment(original[i]));
+         // Keep the original odd records selected, not the newly appended clones.
+         var indexes=Array.from(selected);
+         await replaceRows(Rows.concat(copies),indexes);
+      });
+   });
+}
+function Add(){
+   return runDataOperation("Add",false,async function(stage){
+      await stage("Append same number of new rows (source API)",async function(){
+         var now=new Date(),count=Rows.length,newRows=new Array(count);
+         for(var i=0;i<count;i++)newRows[i]=blankPayment(now);
+         await replaceRows(Rows.concat(newRows),[]);
+      });
+   });
+}
+function Change(){
+   return runDataOperation("Change",false,async function(stage){
+      await stage("Fee +0.5; Day =7; PerformedBy =3 (source API)",async function(){
+         var selected=Array.from(panelSelectionIndexes());
+         var next=new Array(Rows.length);
+         for(var i=0;i<Rows.length;i++){
+            var row=clonePayment(Rows[i]);
+            row[6]=(Number(row[6])||0)+0.5;row[3]=7;row[11]=3;next[i]=row;
+         }
+         await replaceRows(next,selected);
+      });
+   });
+}
+function ToggleRow(row,selected){
+   return runDataOperation("Select row",false,async function(stage){
+      await stage("Toggle Panel selection",function(){
+         var index=Rows.indexOf(row);
+         if(index<0)return;
+         if(hasNativeRowSelection()){
+            var indexes=new Set(selectionIndexes());
+            if(selected)indexes.add(index);else indexes.delete(index);
+            setSelection(indexes);
+         }else{
+            var wasSelected=selectedRows.has(row);
+            if(selected && !wasSelected){selectedRows.add(row);panelSelectedCount++;}
+            else if(!selected && wasSelected){selectedRows.delete(row);panelSelectedCount--;}
+            updatePanelSelectionHeader();
+         }
+      });
+   });
+}
+function DeleteRow(row){
+   return runDataOperation("Delete row",false,async function(stage){
+      await stage("Remove row (source API)",async function(){
+         var index=Rows.indexOf(row);if(index<0)return;
+         await replaceRows(Rows.slice(0,index).concat(Rows.slice(index+1)),[]);
+      });
+   });
+}
+function CopyRow(row){
+   return runDataOperation("Copy row",false,async function(stage){
+      await stage("Copy before row (source API)",async function(){
+         var index=Rows.indexOf(row);if(index<0)return;
+         await replaceRows(Rows.slice(0,index).concat([clonePayment(row)],Rows.slice(index)),[]);
+      });
+   });
+}
+
+
+function PanelSelect(){
+   return runDataOperation("Toggle select all",false,async function(stage){
+      if(hasNativeRowSelection())synchronizeSelection();
+      var clear=panelSelectionState().checked;
+      await stage(clear?"Clear selection (Panel)":"Select all (Panel)",function(){
+         setPanelSelection(clear?[]:rowIndexes(Rows.length));
+      });
+   });
+}
+
+function PanelDelete(){
+   return runDataOperation("Delete selected",false,async function(stage){
+      await stage("Delete selected (source API)",async function(){
+         if(hasNativeRowSelection()){await deleteSelectedRows();return;}
+         var next=[];
+         for(var row of Rows)if(!selectedRows.has(row))next.push(row);
+         await replaceRows(next,[]);
+      });
+   });
+}
+
+function PanelCopy(){
+   return runDataOperation("Append one row",false,async function(stage,grid){
+      var row;
+      await stage("Append one row (source API)",async function(){
+         // Use the first selected record, otherwise the last source record.
+         var index=-1;
+         if(hasNativeRowSelection()){
+            for(var n of selectionIndexes()){index=n;break;}
+         }else{
+            index=Rows.findIndex(function(r){return selectedRows.has(r);});
+         }
+         var model=Rows[index>=0?index:Rows.length-1];
+         row=model?clonePayment(model):blankPayment(new Date());
+         await replaceRows(Rows.concat([row]),[]);
+      });
+      await stage("Reveal and scroll to appended row",async function(){
+         // A filtered-out record cannot be scrolled into view: explicitly remove
+         // the active filter and expand grouping so the inserted row is reachable.
+         var store=await grid.getSourceStore("rgRow");
+         function locate(){
+            var source=store.get("source"),physical=source.indexOf(row);
+            return store.get("items").indexOf(physical);
+         }
+         if(locate()<0 && grid.filter){
+            grid.filter=false;
+            await grid.addTrimmed({},"filter","rgRow");
+         }
+         if(locate()<0 && CurrentAction==3)grid.grouping=createGrouping(true);
+         await dataPaint(grid);
+         store=await grid.getSourceStore("rgRow");
+         var index=locate();
+         if(index<0)throw new Error("The row was added but another active trim hides it.");
+         await grid.scrollToRow(index);
+      });
+   });
+}
+
+
+// ==== Optional native Pivot (action = 7) ====
+// Pivot is a separate product in recent releases. No fake/polled pivot table
+// is substituted when the local bundle does not expose the required API.
+// https://pro.rv-grid.com/api/pivot/
+// https://pro.rv-grid.com/api/column-collapse/
+function pivotExports(){
+   // The local build may expose the standalone package under RevoGridPivot,
+   // or re-export it together with the existing RevoGridPro namespace.
+   return Object.assign({},window.RevoGridPro||{},window.RevoGridPivot||{});
+}
+function pivotAvailable(){
+   var p=pivotExports(),prototype=p.PivotPlugin&&p.PivotPlugin.prototype;
+   return !!(prototype && typeof prototype.getRuntimeSnapshot=="function" &&
+      typeof p.getPivotColumnMeta=="function" && typeof p.getPivotRowMeta=="function" &&
+      p.commonAggregators && typeof p.commonAggregators.sum=="function" &&
+      typeof p.ColumnCollapsePlugin=="function" && p.PIVOT_MODEL_CHANGED_EVENT);
+}
+function installOptionalActions(){
+   if(!pivotAvailable())return; // No Pivot / Collapse cols buttons in this case.
+   var group=document.getElementById("GroupActions"),span=document.createElement("span");
+   span.id="PivotActions";
+   var label=document.createElement("label");label.textContent="Pivot:";span.appendChild(label);
+   [1000,10000,100000,1000000,5000000].forEach(function(n,i){
+      var name=["1k","10k","100k","1M","5M"][i],b=document.createElement("button");
+      b.textContent=name;b.onclick=function(){Start("grid-data-"+n+".js",7,name+" pivot");};
+      span.appendChild(b);
+   });
+   group.after(span);
+   var before=document.getElementById("DeleteButton");
+   [["Collapse cols",function(){Collapse(1);}],["Collapse all cols",function(){CollapseAll(1,1);}]]
+   .forEach(function(pair){
+      var b=document.createElement("button");b.textContent=pair[0];b.onclick=pair[1];
+      before.before(b);
+   });
+}
+function createPivotConfig(){
+   var p=pivotExports(),sum=p.commonAggregators.sum;
+   return {
+      dimensions:[
+         {prop:"OwnAccount",name:"OwnAccount",size:195,pin:"colPinStart"},
+         {prop:"Type",name:"Type",size:140},
+         {prop:"Channel",name:"Channel",size:190},
+         {prop:"Year",name:"Year",sortable:true,order:"desc"},
+         {prop:"Month",name:"Month",sortable:true,order:"desc"},
+         {prop:"AmountUSD",name:"Amount USD",size:120,aggregators:{sum:sum}},
+         {prop:"FeeUSD",name:"Fee USD",size:100,aggregators:{sum:sum}}
+      ],
+      rows:["OwnAccount","Type","Channel"],columns:["Year","Month"],
+      values:[{prop:"AmountUSD",aggregator:"sum"},{prop:"FeeUSD",aggregator:"sum"}],
+      hasConfigurator:false,contextMenu:false,
+      collapsed:false,expanded:{},rowAxisLayout:"compact",
+      groupLabelColumn:"firstVisible",groupAggregations:true,
+      mergeValueHeaders:false,flatHeaders:false,
+      totals:{grandTotal:true,subtotals:true,grandTotalLabel:"Total",subtotalLabel:"Subtotal"},
+      // Only standalone ColumnCollapsePlugin owns the display headers.
+      // Never let Pivot replace/merge a generated header at the same time.
+      columnCollapse:false,collapsedColumns:false
+   };
+}
+
+function pivotSource(rows,grid){
+   var result=new Array(rows.length),periods=new Map();
+   for(var i=0;i<rows.length;i++){
+      var r=rows[i],rate=USD_PER_UNIT[r[7]]||0;
+      // The payment source/editor uses zero-based Month. Convert exactly once.
+      var year=Number(r[1])+2000,month=Number(r[2])+1;
+      if(!Number.isInteger(year)||!Number.isInteger(month)||month<1||month>12)
+         throw new Error("Invalid payment date at source row "+i+".");
+      var key=year+"/"+month;
+      if(!periods.has(key))periods.set(key,{year:year,month:month});
+      result[i]={
+         OwnAccount:OWN_ACCOUNTS[r[12]]||"",Type:PAYMENT_TYPES[r[8]]||"",
+         Channel:CHANNELS[r[9]]||"",Year:year,Month:month,
+         AmountUSD:rate*signedAmount(r),FeeUSD:-Math.abs(rate*(Number(r[6])||0))
+      };
+   }
+   if(grid && grid._benchmarkPivot){
+      grid._benchmarkPivot.periods=Array.from(periods.values()).sort(function(a,b){
+         return b.year-a.year||b.month-a.month;
+      });
+   }
+   return result;
+}
+function pivotValue(grid,row,column){
+   var p=pivotExports(),state=grid._benchmarkPivot,model=row||{};
+   var meta=p.getPivotRowMeta(row);
+   if(meta && meta.kind=="group" && state && state.snapshot)
+      model=(state.snapshot.groupAggregates||{})[meta.id]||model;
+   var sumProps=column._benchmarkSumProps;
+   if(sumProps){
+      var total=0,hasValue=false;
+      for(var prop of sumProps){
+         var value=model[prop];
+         if(value==null||value==="")continue;
+         value=Number(value);
+         if(!Number.isFinite(value))continue;
+         total+=value;hasValue=true;
+      }
+      return hasValue?total:null;
+   }
+   return model[column.prop];
+}
+function renderPivotNumber(h,value,subtotal){
+   return h("span",{class:"CellText CellRight PivotNumber "+
+      (value<0?"MoneyMinus":"MoneyPlus")+(subtotal?" PivotSubtotal":"")},
+      value==null?"":MONEY_FORMAT.format(Number(value)));
+}
+function pivotCellTemplate(grid){
+   return function(h,props){
+      return renderPivotNumber(h,pivotValue(grid,props.model,props.column),
+         !!props.column._benchmarkSumProps);
+   };
+}
+function pivotNumericColumn(grid,prop,name,sumProps,extra){
+   var column={
+      prop:prop,name:name,size:name=="Fee USD"?100:125,readonly:true,
+      sortable:false,filter:false,_benchmarkPivotNumeric:true,
+      // Leaf headers must stay below the Year / Month group bands.
+      spanHeaderHeight:false,suppressSpanHeaderHeight:true,
+      cellTemplate:pivotCellTemplate(grid)
+   };
+   if(sumProps)column._benchmarkSumProps=sumProps.slice();
+   column.cellParser=function(row){return pivotValue(grid,row,column);};
+   return Object.assign(column,extra||{});
+}
+function pivotDisplayGroup(grid,id,name,children,level,path){
+   var state=grid._benchmarkPivot,summary=children[0];
+   // Fresh authored Group: do NOT inherit native Pivot metadata, placeholder
+   // spans, compactCollapsedHeader, or generated measure-header templates.
+   // The first child is a dedicated real Subtotal column. Nothing is overlaid
+   // on an Amount/Fee carrier and no column property changes on collapse.
+   return {
+      id:id,name:name,children:children,collapsible:true,
+      collapsed:!!state.columnClosed.get(id),
+      spanHeaderHeight:false,compactCollapsedHeader:false,
+      _benchmarkPivotGroupId:id,_benchmarkPivotLevel:level,_benchmarkPivotPath:path,
+      placeholder:{
+         header:"Subtotal",
+         value:function(schema){return pivotValue(grid,schema.model,summary);},
+         cellTemplate:function(h,schema){
+            return renderPivotNumber(h,pivotValue(grid,schema.model,summary),true);
+         }
+      }
+   };
+}
+function composePivotColumns(grid,columns){
+   var p=pivotExports(),state=grid._benchmarkPivot;
+   if(!columns.length)return columns; // Empty initial grid before native Pivot apply.
+   if(columns.some(function(c){return c._benchmarkPivotSchema;}))return columns;
+   var rawLeaves=[],measures=new Map(),axis=[];
+   function scan(list){
+      for(var column of list){
+         if(column.children){scan(column.children);continue;}
+         rawLeaves.push(column);
+         var meta=p.getPivotColumnMeta(column);
+         if(!meta || !meta.measure){
+            if(column.prop!="Type"&&column.prop!="Channel")axis.push(column);
+            continue;
+         }
+         // Only the full, terminal Year/Month buckets are used. No subtotal
+         // bucket is mistaken for the final month or counted twice.
+         if(meta.kind!="leaf" || !Array.isArray(meta.path) || meta.path.length!=2)continue;
+         var year=Number(meta.path[0]),month=Number(meta.path[1]);
+         if(!Number.isInteger(year)||!Number.isInteger(month)||month<1||month>12)continue;
+         var key=year+"/"+month,entry=measures.get(key);
+         if(!entry){entry={year:year,month:month};measures.set(key,entry);}
+         if(meta.measure.prop=="AmountUSD")entry.amount=column.prop;
+         if(meta.measure.prop=="FeeUSD")entry.fee=column.prop;
+      }
+   }
+   scan(columns);
+   if(!measures.size && (!axis.length || (state.periods && state.periods.length)))return columns;
+   var periods=state.periods;
+   if(!periods)periods=Array.from(measures.values()).map(function(e){
+      return {year:e.year,month:e.month};
+   }).sort(function(a,b){return b.year-a.year||b.month-a.month;});
+   var missing=[],years=new Map(),allProps=[],seenProps=new Set(),monthColumns=[];
+   for(var period of periods){
+      var key=period.year+"/"+period.month,entry=measures.get(key);
+      if(!entry||entry.amount==null||entry.fee==null){missing.push(key);continue;}
+      for(var prop of [entry.amount,entry.fee]){
+         if(seenProps.has(prop))throw new Error("Pivot reuses a measure carrier across months: "+String(prop));
+         seenProps.add(prop);allProps.push(prop);
+      }
+      var year=years.get(period.year);
+      if(!year){year={year:period.year,props:[],months:[]};years.set(period.year,year);}
+      year.props.push(entry.amount,entry.fee);
+      var subtotal=pivotNumericColumn(grid,"__benchmarkPivotSubtotal_"+period.year+"_"+period.month,
+         "Subtotal",[entry.amount,entry.fee],{_benchmarkPivotPeriod:key});
+      var amount=pivotNumericColumn(grid,entry.amount,"Amount USD",null,
+         {_benchmarkPivotPeriod:key,_benchmarkPivotMeasure:"AmountUSD"});
+      var fee=pivotNumericColumn(grid,entry.fee,"Fee USD",null,
+         {_benchmarkPivotPeriod:key,_benchmarkPivotMeasure:"FeeUSD"});
+      var group=pivotDisplayGroup(grid,"benchmark-month-"+period.year+"-"+period.month,
+         MONTH_NAMES[period.month-1],[subtotal,amount,fee],1,[period.year,period.month]);
+      year.months.push(group);monthColumns.push({period:key,subtotal:subtotal.prop,amount:amount.prop,fee:fee.prop});
+   }
+   if(missing.length){
+      state.error=new Error("Native Pivot is missing source periods: "+missing.join(", ")+
+         ". No period has been silently dropped. Please provide revogrid.js for version-specific diagnostics.");
+      throw state.error;
+   }
+   var rowAxis=axis.find(function(c){return c.prop=="OwnAccount";})||axis[0];
+   if(!rowAxis)throw new Error("Native Pivot did not create a compact row-axis column.");
+   var left=Object.assign({},rowAxis,{
+      name:"OwnAccount",pin:"colPinStart",size:245,filter:false,sortable:false,
+      spanHeaderHeight:false,suppressSpanHeaderHeight:true,
+      columnTemplate:function(){return "OwnAccount";},_benchmarkPivotSchema:true
+   });
+   var out=[left],groupIds=[];
+   for(var year of years.values()){
+      var subtotal=pivotNumericColumn(grid,"__benchmarkPivotSubtotal_"+year.year,
+         "Subtotal",year.props,{_benchmarkPivotYear:year.year});
+      var id="benchmark-year-"+year.year;
+      var group=pivotDisplayGroup(grid,id,String(year.year),[subtotal].concat(year.months),0,[year.year]);
+      group._benchmarkPivotSchema=true;
+      out.push(group);groupIds.push(id);
+      for(var month of year.months)groupIds.push(month._benchmarkPivotGroupId);
+   }
+   var total=pivotNumericColumn(grid,"__benchmarkPivotGrandTotal","AmountUSD + FeeUSD",allProps,
+      {pin:"colPinEnd",size:180,_benchmarkPivotSchema:true});
+   out.push(total);
+   state.displayColumns=out;
+   state.error=null;
+   state.columnPlan={
+      periods:periods.map(function(e){return e.year+"/"+e.month;}),
+      months:monthColumns,groupIds:groupIds,
+      regularCount:years.size+3*periods.length,firstPeriod:periods.length?periods[0]:null
+   };
+   return out;
+}
+async function validatePivotColumnPlan(grid,fullyExpanded){
+   var state=grid._benchmarkPivot,plan=state.columnPlan;
+   if(!plan)throw new Error("The complete Pivot column plan is not ready.");
+   var store=await grid.getColumnStore("rgCol");
+   var source=store.get("source")||[],items=store.get("items")||[];
+   var props=new Set(source.map(function(c){return c.prop;})),missing=[];
+   for(var month of plan.months)
+      for(var prop of [month.subtotal,month.amount,month.fee])
+         if(!props.has(prop))missing.push(month.period+": "+String(prop));
+   if(missing.length || source.length!==plan.regularCount)
+      throw new Error("Pivot column validation failed: expected "+plan.regularCount+
+         " non-fixed columns, received "+source.length+". "+missing.join("; "));
+   if(fullyExpanded && items.length!==source.length)
+      throw new Error("Pivot expand did not restore all columns ("+items.length+"/"+source.length+").");
+   window.PivotColumnDiagnostics={
+      sourcePeriods:plan.periods.slice(),latestPeriod:plan.firstPeriod,
+      expectedRegularColumns:plan.regularCount,actualRegularColumns:source.length,
+      visibleRegularColumns:items.length,
+      columns:source.map(function(c){return {prop:c.prop,name:c.name,period:c._benchmarkPivotPeriod};})
+   };
+}
+// Final, rendering-only normalization of monthly leaf header geometry.
+// Listen on the host in the bubbling phase: grid-level native header hooks
+// have already run. Do not stop events or change the column/data stores.
+// Core renderer contracts:
+// https://github.com/revolist/revogrid/blob/main/src/components/header/revogr-header.tsx
+// https://github.com/revolist/revogrid/blob/main/src/components/header/header-renderer.tsx
+function installPivotMonthHeaderGuard(){
+   var host=document.getElementById("GridHost");
+   if(!host || host._benchmarkPivotMonthHeaderGuard)return;
+   host._benchmarkPivotMonthHeaderGuard=true;
+   host.addEventListener("beforeheaderrender",function(event){
+      var grid=event.composedPath().find(function(node){
+         return node && node.localName=="revo-grid";
+      });
+      if(!grid || !grid._benchmarkPivot)return;
+      var detail=event.detail,column=detail&&detail.data;
+      // Match semantic monthly leaves, not viewport positions or label text.
+      // This also handles scrolling, other years, and collapse / expand.
+      if(!column || !column._benchmarkPivotNumeric ||
+         !column._benchmarkPivotPeriod)return;
+      var position=detail.column;
+      if(!position || !Number.isFinite(position.start))return;
+      var x=position.start-(Number(detail.renderOffset)||0);
+      var properties=column.columnProperties;
+      // Change only the transient render descriptor, never stored columns.
+      detail.data=Object.assign({},column,{
+         columnProperties:function(context){
+            var base=typeof properties=="function"?properties(context):null;
+            return Object.assign({},base||{},{
+               "data-benchmark-pivot-month-header":"true",
+               style:Object.assign({},base&&base.style||{},{
+                  "--benchmark-pivot-month-header-x":x+"px"
+               })
+            });
+         }
+      });
+   });
+}
+
+function installPivot(grid){
+   var p=pivotExports(),state={
+      ready:false,snapshot:null,modelTicket:0,commit:null,error:null,
+      periods:null,columnPlan:null,columnClosed:new Map()
+   };
+   grid._benchmarkPivot=state;
+   grid.classList.add("Pivot");
+   installPivotMonthHeaderGuard();
+   // This application replaces native Pivot columns in beforecolumnsgather.
+   // Do not apply automatic leaf-header spans to the replacement schema:
+   // group spanHeaderHeight:false alone does NOT disable leaf spanning.
+   // Configure this before mounting / initializing the native plugins.
+   // API: https://pro.rv-grid.com/api/multi-row-header/
+   grid.multiRowHeader=false;
+   grid.additionalData=Object.assign({},grid.additionalData||{},{
+      multiRowHeader:false
+   });
+   // Remember state on native notifications. Do NOT stop their propagation:
+   // native header/render-sync plugins may also consume them. Our authored
+   // groups have no Pivot-generated metadata, and Pivot columnCollapse is off,
+   // so they are not the generated Pivot drill-down/merged-header carriers.
+   function rememberColumnState(event,closed){
+      var group=event.detail&&event.detail.group,id=group&&group._benchmarkPivotGroupId;
+      if(!id)return;
+      state.columnClosed.set(id,closed);
+   }
+   grid.addEventListener(p.COLUMN_COLLAPSE_EVENT||"column-collapse",function(e){rememberColumnState(e,true);},true);
+   grid.addEventListener(p.COLUMN_EXPAND_EVENT||"column-expand",function(e){rememberColumnState(e,false);},true);
+   grid.addEventListener("beforecolumnsgather",function(event){
+      try{event.detail.columns=composePivotColumns(grid,event.detail.columns);}
+      catch(error){state.error=error;throw error;}
+   });
+   grid.addEventListener(p.PIVOT_MODEL_CHANGED_EVENT,function(){
+      var ticket=++state.modelTicket;
+      state.ready=false;
+      state.commit=Promise.resolve().then(async function(){
+         try{
+            var plugin=(await grid.getPlugins()).find(function(v){return v instanceof p.PivotPlugin;});
+            if(Grid!==grid || ticket!==state.modelTicket)return;
+            if(!plugin)throw new Error("Native Pivot plugin instance is missing.");
+            state.plugin=plugin;state.snapshot=plugin.getRuntimeSnapshot();
+            if(!state.snapshot)throw new Error("Native Pivot snapshot is unavailable.");
+            if(!state.columnPlan && !state.snapshot.source.length)return; // Provisional empty init.
+            if(state.error)throw state.error;
+            var grouping=grid.grouping,previous=grouping&&grouping.groupCellTemplate;
+            if(previous && !previous._benchmarkPivotRenderer){
+               var renderer=function(h,props,extra){
+                  if(props.column&&props.column._benchmarkPivotNumeric)
+                     return pivotCellTemplate(grid)(h,props);
+                  return previous(h,props,extra);
+               };
+               renderer._benchmarkPivotRenderer=true;
+               grid.grouping=Object.assign({},grouping,{groupCellTemplate:renderer});
+            }
+            await grid.refresh("all");
+            await validatePivotColumnPlan(grid,false);
+            if(ticket===state.modelTicket){state.error=null;state.ready=true;}
+         }catch(error){
+            if(ticket===state.modelTicket){state.error=error;errorInfo(error);}
+         }
+      });
+   });
+   grid.readonly=true;
+   grid.pivot=createPivotConfig();
+}
+
+async function changePivotConfig(grid,patch){
+   var p=pivotExports(),state=grid._benchmarkPivot;
+   if(!state||!state.plugin)throw new Error("Native Pivot is not initialized.");
+   var config=Object.assign({},state.plugin.getRuntimeSnapshot().config,patch,{
+      columnCollapse:false,collapsedColumns:false,rowAxisLayout:"compact"
+   });
+   // Subscribe before changing the property: do not interpret two quiet frames
+   // before an asynchronous native commit as a successful configuration change.
+   await new Promise(function(resolve,reject){
+      var timer,done=false;
+      function clean(){clearTimeout(timer);grid.removeEventListener(p.PIVOT_MODEL_CHANGED_EVENT,onCommit);}
+      function finish(error){
+         if(done)return;done=true;clean();error?reject(error):resolve();
+      }
+      function onCommit(){
+         Promise.resolve().then(async function(){
+            await state.commit;
+            if(Grid!==grid)throw new Error("Grid changed while Pivot was applying.");
+            if(state.error)throw state.error;
+            if(!state.ready)throw new Error("Pivot commit did not become ready.");
+         }).then(function(){finish();},finish);
+      }
+      grid.addEventListener(p.PIVOT_MODEL_CHANGED_EVENT,onCommit);
+      timer=setTimeout(function(){finish(new Error("Native Pivot did not commit within 10 minutes."));},600000);
+      try{state.ready=false;grid.pivot=config;}catch(error){finish(error);}
+   });
+   await dataPaint(grid);
+}
+async function pivotRuntimeColumnGroups(grid){
+   var p=pivotExports(),out=[],seen=new Set();
+   // ColumnCollapsePlugin expects a normalized Group with physical `indexes`.
+   // `grid.columns` holds authored ColumnGrouping objects and has NO indexes.
+   // Read the actual current Group objects through the public store API.
+   // https://rv-grid.com/guide/api/revoGrid
+   // https://github.com/revolist/revogrid/blob/main/src/store/dataSource/data.store.ts
+   var type="rgCol",store=await grid.getColumnStore(type);
+   var groups=store.get("groups")||{},source=store.get("source")||[];
+   for(var level of Object.keys(groups).sort(function(a,b){return Number(a)-Number(b);})){
+      var list=groups[level];
+      if(!Array.isArray(list))continue;
+      for(var group of list){
+         if(!group.collapsible || !Array.isArray(group.indexes) || !group.indexes.length)continue;
+         if(!group.indexes.every(function(i){return Number.isInteger(i)&&i>=0&&i<source.length;}))continue;
+         var id=group._benchmarkPivotGroupId;
+         if(!id)continue;
+         if(seen.has(id))continue;
+         seen.add(id);
+         out.push({id:id,type:type,group:group,level:Number(level)});
+      }
+   }
+   return out.sort(function(a,b){return a.level-b.level||a.group.indexes[0]-b.group.indexes[0];});
+}
+
+
+async function pivotColumnPlugin(grid){
+   var ctor=pivotExports().ColumnCollapsePlugin;
+   var plugin=(await grid.getPlugins()).find(function(p){return p instanceof ctor;});
+   if(!plugin || typeof plugin.setGroupCollapsed!="function" ||
+      typeof plugin.isGroupCollapsed!="function")
+      throw new Error("ColumnCollapsePlugin must expose setGroupCollapsed/isGroupCollapsed.");
+   return plugin;
+}
+async function setAllPivotColumns(grid,closed){
+   var plugin=await pivotColumnPlugin(grid);
+   var targets=await pivotRuntimeColumnGroups(grid);
+   // Collapse descendants first; expand ancestors first. The complete authored
+   // source/schema remains identical in both directions; only native trims change.
+   targets.sort(function(a,b){return closed?b.level-a.level:a.level-b.level;});
+   for(var target of targets){
+      var current=(await pivotRuntimeColumnGroups(grid)).find(function(g){return g.id===target.id;});
+      if(!current)throw new Error("Native column group disappeared: "+target.id);
+      if(plugin.isGroupCollapsed(current.group,current.type)!==closed)
+         await plugin.setGroupCollapsed(current.group,current.type,closed);
+      grid._benchmarkPivot.columnClosed.set(current.id,closed);
+   }
+   await dataPaint(grid);
+   await validatePivotColumnPlan(grid,!closed);
+}
+
+async function pivotGroupIdForRow(row){
+   var meta=pivotExports().getPivotRowMeta(row);
+   return String(meta&&meta.id!=null?meta.id:row["__rvgr-id"]);
+}
+async function pivotRowGroups(grid){
+   var store=await grid.getSourceStore("rgRow");
+   var source=store.get("source")||[],items=store.get("items")||[],visible=new Map();
+   items.forEach(function(physical,index){visible.set(physical,index);});
+   var result=[];
+   for(var physical=0;physical<source.length;physical++){
+      var row=source[physical];
+      if(isGroupRow(row))result.push({id:await pivotGroupIdForRow(row),model:row,
+         physical:physical,index:visible.has(physical)?visible.get(physical):-1});
+   }
+   return result;
+}
+async function findPivotRowGroup(grid,id){
+   var group=(await pivotRowGroups(grid)).find(function(item){return item.id===String(id);});
+   if(!group)throw new Error("Pivot row group disappeared: "+id);
+   return group;
+}
+async function waitPivotRowState(grid,id,expanded){
+   var deadline=performance.now()+60000;
+   while(performance.now()<deadline){
+      if(grid._benchmarkPivot && grid._benchmarkPivot.commit)
+         await grid._benchmarkPivot.commit;
+      var group=await findPivotRowGroup(grid,id);
+      if(!!group.model["__rvgr-expanded"]===expanded)return group;
+      await new Promise(function(resolve){requestAnimationFrame(resolve);});
+   }
+   throw new Error("Pivot row did not reach requested state: "+id);
+}
+async function togglePivotRow(grid,id,expanded){
+   var group=await findPivotRowGroup(grid,id);
+   if(group.index<0)throw new Error("Pivot row group is hidden: "+id);
+   if(!!group.model["__rvgr-expanded"]===expanded)
+      throw new Error("Refusing to measure an unchanged Pivot row: "+id);
+   grid.dispatchEvent(new CustomEvent("groupexpandclick",{
+      detail:{model:group.model,virtualIndex:group.index},
+      bubbles:true,composed:true,cancelable:true
+   }));
+   return waitPivotRowState(grid,id,expanded);
+}
+async function PivotCollapse(all,cols){
+   if(operationBusy())return;
+   if(!Grid||CurrentAction!=7)return info("This operation requires the Pivot grid.");
+   var grid=Grid,oldTotals=totalsSuspended,oldInert=grid.inert,controls=[],samples=[];
+   try{
+      collapseBusy=true;totalsSuspended=true;clearTimeout(totalsTimer);totalsToken++;
+      controls=Array.from(document.querySelectorAll(".Toolbar button")).map(function(b){return[b,b.disabled];});
+      controls.forEach(function(p){p[0].disabled=true;});grid.inert=true;
+      info("Measuring Pivot "+(cols?"column":"row")+" collapse / expand ...");
+      await dataPaint(grid);
+      async function sample(operation,action,verify){
+         var t=performance.now();
+         await action();await dataPaint(grid);
+         var elapsed=performance.now()-t;
+         if(verify)await verify(); // Validation is outside the reported interval.
+         samples.push({operation:operation,ms:elapsed});
+      }
+      if(all){
+         // Begin collapsed, then alternate full expand/collapse cycles.
+         // The final operation is always collapse, including the last group.
+         if(cols){
+            await setAllPivotColumns(grid,true);
+         }else{
+            await changePivotConfig(grid,{collapsed:true,expanded:{}});
+         }
+         for(var n=0;n<collapseCount;n++){
+            var close=n%2==1;
+            await sample(close?"collapse":"expand",function(){
+               return cols?setAllPivotColumns(grid,close):
+                  changePivotConfig(grid,{collapsed:close,expanded:{}});
+            });
+         }
+      }else if(cols){
+         var columnPlugin=await pivotColumnPlugin(grid);
+         await setAllPivotColumns(grid,true);
+
+         var ids=(await pivotRuntimeColumnGroups(grid)).slice(0,collapseRowLimit)
+            .map(function(g){return g.id;});
+         var opened=[];
+         for(var id of ids){
+            var entry=(await pivotRuntimeColumnGroups(grid)).find(function(g){return g.id===id;});
+            if(!entry)throw new Error("Pivot runtime column group disappeared.");
+            await sample("expand",async function(){
+               await columnPlugin.setGroupCollapsed(entry.group,entry.type,false);
+               grid._benchmarkPivot.columnClosed.set(id,false);
+            },async function(){
+               await dataPaint(grid);
+               var current=(await pivotRuntimeColumnGroups(grid)).find(function(g){return g.id===id;});
+               if(!current || columnPlugin.isGroupCollapsed(current.group,current.type))
+                  throw new Error("Pivot column did not expand: "+id);
+            });
+            opened.push(id);
+         }
+         for(var i=opened.length-1;i>=0;i--){
+            var closeId=opened[i];
+            var current=(await pivotRuntimeColumnGroups(grid)).find(function(g){return g.id===closeId;});
+            if(!current)throw new Error("Pivot runtime column group disappeared.");
+            await sample("collapse",async function(){
+               await columnPlugin.setGroupCollapsed(current.group,current.type,true);
+               grid._benchmarkPivot.columnClosed.set(closeId,true);
+            },async function(){
+               await dataPaint(grid);
+               var checked=(await pivotRuntimeColumnGroups(grid)).find(function(g){return g.id===closeId;});
+               if(!checked || !columnPlugin.isGroupCollapsed(checked.group,checked.type))
+                  throw new Error("Pivot column did not collapse: "+closeId);
+            });
+         }
+      }else{
+         await changePivotConfig(grid,{collapsed:true,expanded:{}});
+         var openedRows=[];
+         while(openedRows.length<collapseRowLimit){
+            var candidates=(await pivotRowGroups(grid)).filter(function(g){
+               return g.index>=0 && !g.model["__rvgr-expanded"];
+            }).sort(function(a,b){return a.index-b.index;});
+            if(!candidates.length)break;
+            var target=candidates[0];
+            await grid.scrollToRow(target.index);
+            await dataPaint(grid);
+            await sample("expand",function(){
+               return togglePivotRow(grid,target.id,true);
+            });
+            openedRows.push(target.id);
+         }
+         for(var j=openedRows.length-1;j>=0;j--){
+            var collapseId=openedRows[j];
+            var rowGroup=await findPivotRowGroup(grid,collapseId);
+            if(rowGroup.index<0)throw new Error("Pivot row group is hidden: "+collapseId);
+            await grid.scrollToRow(rowGroup.index);
+            await dataPaint(grid);
+            await sample("collapse",function(){
+               return togglePivotRow(grid,collapseId,false);
+            });
+         }
+      }
+      if(!samples.length)throw new Error("No expandable Pivot groups.");
+      var total=samples.reduce(function(sum,s){return sum+s.ms;},0);
+      window.PivotCollapseBenchmarkResult={axis:cols?"columns":"rows",all:!!all,samples:samples,totalMs:total,
+         finalState:"collapsed",
+         timing:"Native operation plus viewport render and quiet-frame confirmation; not comparable to Group state-only time."};
+      console.table(samples);
+      info("Pivot "+(all?"collapse / expand all ":"collapse / expand ")+(cols?"cols":"rows")+
+         " "+Name+": <b>"+Math.round(total)+"</b> ms; <b>"+(total/samples.length).toFixed(2)+
+         "</b> ms/op (including render/frame confirmation)");
+   }catch(error){errorInfo(error);}
+   finally{
+      collapseBusy=false;grid.inert=oldInert;totalsSuspended=oldTotals;
+      controls.forEach(function(p){p[0].disabled=p[1];});
+      scheduleTotals();updateDataButtons();
+   }
+}
+
+function ListEditor(dataSchema,saveCallback,closeCallback){ this.dataSchema=dataSchema; this.save=saveCallback; this.close=closeCallback; this.element=null; }
+ListEditor.prototype.render = function(h){
+   var editor=this, column=this.dataSchema.column, items=column.listValues||[];
+   return h("select",{ value:String(this.dataSchema.model[this.dataSchema.prop]), onChange:function(e){ editor.save(column.listNumber?Number(e.target.value):e.target.value); } },
+      items.map(function(item){ return h("option",{ value:String(item.value) },item.label); }));
+};
+ListEditor.prototype.componentDidRender = function(){ if(this.element) this.element.focus(); };
+ListEditor.prototype.getValue = function(){ var value=this.element?this.element.value:this.dataSchema.model[this.dataSchema.prop]; return this.dataSchema.column.listNumber?Number(value):value; };
+
+function BooleanEditor(dataSchema,saveCallback,closeCallback){ this.dataSchema=dataSchema; this.save=saveCallback; this.close=closeCallback; this.element=null; }
+BooleanEditor.prototype.render = function(h){ var editor=this; return h("input",{ type:"checkbox", checked:!!this.dataSchema.model[this.dataSchema.prop], onChange:function(e){ editor.save(!!e.target.checked); } }); };
+BooleanEditor.prototype.componentDidRender = function(){ if(this.element) this.element.focus(); };
+BooleanEditor.prototype.getValue = function(){ return this.element?!!this.element.checked:!!this.dataSchema.model[this.dataSchema.prop]; };
+
+function NumberEditor(dataSchema,saveCallback,closeCallback){ this.dataSchema=dataSchema; this.save=saveCallback; this.close=closeCallback; this.element=null; }
+NumberEditor.prototype.render = function(h){
+   var column=this.dataSchema.column, value=column.editorValue?column.editorValue(this.dataSchema.model):this.dataSchema.model[this.dataSchema.prop];
+   return h("input",{ type:"number", step:column.numberStep||"any", value:String(value==null?"":value) });
+};
+NumberEditor.prototype.componentDidRender = function(){ if(this.element){ this.element.focus(); this.element.select(); } };
+NumberEditor.prototype.getValue = function(){ return this.element?Number(this.element.value):0; };
+
+function DateEditor(dataSchema,saveCallback,closeCallback){ this.dataSchema=dataSchema; this.save=saveCallback; this.close=closeCallback; this.element=null; }
+DateEditor.prototype.render = function(h){
+   var editor=this, column=this.dataSchema.column, value=column.editorValue?column.editorValue(this.dataSchema.model):this.dataSchema.model[this.dataSchema.prop];
+   return h("input",{ type:"date", min:"2000-01-01", value:value||"", onChange:function(e){ editor.save(e.target.value); } });
+};
+DateEditor.prototype.componentDidRender = function(){ if(this.element) this.element.focus(); };
+DateEditor.prototype.getValue = function(){ return this.element?this.element.value:""; };
+
+function createList(values,label){ return values.map(function(value,index){ return { value:index, label:label?label(value,index):String(value) }; }); }
+function createColumn(prop,name,size,options){
+   var column={ prop:String(prop), name:name, size:size, sortable:true };
+   if(options) Object.keys(options).forEach(function(key){ if(options[key]!=null) column[key]=options[key]; });
+   return column;
+}
+// ==== Virtual span rendering ====
+// Community RevoGrid has no native cell merge. Paint only the visible fragments;
+// never overwrite the position, transform or height owned by the grid.
+function spanProperties(){
+   return { class:{ SpanCell:true } };
+}
+function spanGeometry(props){
+   var kind=props.column.spanKind, index=props.column.spanIndex, phase=props.rowIndex%3;
+   var rowStore=props.providers.data, columnStore=props.providers.columns;
+   var rowItems=rowStore.get("items"), source=rowStore.get("source");
+   var columnItems=columnStore.get("items"), columns=columnStore.get("source");
+   var first=props.colIndex-kind;
+   var widths=[];
+   for(var i=0;i<4;i++){
+      var column=columns[columnItems[first+i]];
+      widths[i]=Number(column && column.size)||[130,100,110,60][i];
+      }
+   var owner=props.rowIndex, ownerKind=kind, x=0, y=0, width=widths[kind], height=20;
+   if(phase<2 && kind==0){
+      owner-=phase;
+      y=phase*20;
+      height=owner+1<rowItems.length ? 40 : 20;
+      }
+   else if(phase<2 && kind>=2){
+      owner-=phase;
+      ownerKind=2;
+      x=kind==3 ? widths[2] : 0;
+      y=phase*20;
+      width=widths[2]+widths[3];
+      height=owner+1<rowItems.length ? 40 : 20;
+      }
+   else if(phase==2 && kind<3){
+      ownerKind=0;
+      x=kind==0 ? 0 : kind==1 ? widths[0] : widths[0]+widths[1];
+      width=widths[0]+widths[1]+widths[2];
+      }
+   return { model:source[rowItems[owner]], kind:ownerKind, index:index, x:x, y:y, width:width, height:height };
+}
+function spanTemplate(h,props){
+   var span=spanGeometry(props), row=span.model;
+   if(!row) return "";
+   var value=span.kind==0 ? (PERFORMED_BY[row[11]]||"")+" "+span.index :
+      span.kind==1 ? FLEX_NUMBER_FORMAT.format(signedAmount(row)*span.index) :
+      span.kind==2 ? calculatedDate(row,span.index) : "";
+   var content=span.kind==3 ? booleanIcon(h,!!row["__bool"+span.index]) : h("span",{ class:"SpanLabel" },value);
+   return h("span",{ class:"SpanClip" },h("span",{
+      class:"SpanCanvas"+(span.kind==1?" SpanNumber":""),
+      style:{ left:-span.x+"px", top:-span.y+"px", width:span.width+"px", height:span.height+"px" }
+      },content));
+}
+
+function numericCompare(prop,a,b){ return Number(a[prop])-Number(b[prop]); }
+function labelCompare(list,prop,a,b){
+   var av=list[a[prop]]||"", bv=list[b[prop]]||"";
+   return av==bv ? 0 : av>bv ? 1 : -1;
+}
+function initialSortOrders(action){
+   // Object key order matches priority for these array-index properties.
+   return action==2 ? { 0:"asc", 1:"desc", 2:"desc", 3:"desc", 5:"asc" } :
+      action==3 ? { 1:"desc", 2:"desc", 3:"desc", 11:"desc", 12:"desc" } : {};
+}
+
+function buildColumns(action){
+   var filterEnabled=action==1;
+   var columns=[
+      createColumn("__panel","",85,{ pin:"colPinStart", readonly:true, sortable:false, filter:false, columnProperties:panelHeaderProperties, columnTemplate:panelHeaderTemplate, cellTemplate:panelTemplate }),
+      createColumn("__transactionId","Transaction",105,{ pin:"colPinStart", readonly:true, filter:filterEnabled?"number":false, cellTemplate:function(h,p){ return h("span",{class:"CellText"},String(p.rowIndex+30000000)); } }),
+      createColumn("__transactionDate","Date",110,{ pin:"colPinStart", editor:"date", editorValue:dateInputValue, filter:filterEnabled?"number":false, cellTemplate:textTemplate(transactionDate), cellParser:transactionTime, cellCompare:function(prop,a,b){ return transactionTime(a)-transactionTime(b); } }),
+      createColumn(0,"Status",75,{ pin:"colPinStart", editor:"list", listValues:createList(STATUS_NAMES), listNumber:true, filter:filterEnabled?"number":false, cellTemplate:statusTemplate, cellParser:function(r){ return Number(r[0]); } }),
+      createColumn(1,"Year",70,{ editor:"list", listValues:createList(new Array(31).fill(0),function(v,i){ return String(i+2000); }), listNumber:true, filter:filterEnabled?"number":false, cellTemplate:textTemplate(function(r){ return Number(r[1])+2000; },"CellRight"), cellParser:function(r){ return Number(r[1])+2000; } }),
+      createColumn(2,"Month",100,{ editor:"list", listValues:createList(MONTH_NAMES), listNumber:true, filter:filterEnabled?"string":false, cellTemplate:textTemplate(function(r){ return MONTH_NAMES[r[2]]; }), cellParser:function(r){ return MONTH_NAMES[r[2]]; } }),
+      createColumn(3,"Day",55,{ editor:"number", numberStep:1, filter:filterEnabled?"number":false, cellTemplate:textTemplate(function(r){ return r[3]; },"CellRight") }),
+      createColumn(4,"Income",80,{ editor:"boolean", filter:filterEnabled?"number":false, cellTemplate:boolTemplate(function(r){ return !!r[4]; }), cellParser:function(r){ return r[4]?1:0; } }),
+      createColumn(5,"Amount",90,{ editor:"number", editorValue:signedAmount, filter:filterEnabled?"number":false, cellTemplate:moneyTemplate(signedAmount,MONEY_FORMAT), cellParser:signedAmount, cellCompare:function(prop,a,b){ return signedAmount(a)-signedAmount(b); } }),
+      createColumn(6,"Fee",70,{ editor:"number", filter:filterEnabled?"number":false, cellTemplate:textTemplate(function(r){ return MONEY_FORMAT.format(Number(r[6])); },"CellRight") }),
+      createColumn(7,"Currency",90,{ editor:"list", listValues:createList(CURRENCIES), listNumber:true, filter:filterEnabled?"string":false, cellTemplate:textTemplate(function(r){ return CURRENCIES[r[7]]; }), cellParser:function(r){ return CURRENCIES[r[7]]; } }),
+      createColumn("__amountUsd","Amount USD",115,{ readonly:true, filter:filterEnabled?"number":false, cellTemplate:moneyTemplate(function(r){ return USD_PER_UNIT[r[7]]*signedAmount(r); },MONEY_FORMAT), cellParser:function(r){ return USD_PER_UNIT[r[7]]*signedAmount(r); }, cellCompare:function(prop,a,b){ return USD_PER_UNIT[a[7]]*signedAmount(a)-USD_PER_UNIT[b[7]]*signedAmount(b); } }),
+      createColumn("__feeUsd","Fee USD",85,{ readonly:true, filter:filterEnabled?"number":false, cellTemplate:textTemplate(function(r){ return MONEY_FORMAT.format(USD_PER_UNIT[r[7]]*Number(r[6])); },"CellRight"), cellParser:function(r){ return USD_PER_UNIT[r[7]]*Number(r[6]); } }),
+      createColumn(8,"Type",135,{ editor:"list", listValues:createList(PAYMENT_TYPES), listNumber:true, filter:filterEnabled?"string":false, cellTemplate:textTemplate(function(r){ return PAYMENT_TYPES[r[8]]; }), cellParser:function(r){ return PAYMENT_TYPES[r[8]]; } }),
+      createColumn(9,"Channel",185,{ editor:"list", listValues:createList(CHANNELS), listNumber:true, filter:filterEnabled?"string":false, cellTemplate:textTemplate(function(r){ return CHANNELS[r[9]]; }), cellParser:function(r){ return CHANNELS[r[9]]; } }),
+      createColumn(10,"Recurring",95,{ editor:"boolean", filter:filterEnabled?"number":false, cellTemplate:boolTemplate(function(r){ return !!r[10]; }), cellParser:function(r){ return r[10]?1:0; } }),
+      createColumn(11,"Performed By",125,{ editor:"list", listValues:createList(PERFORMED_BY), listNumber:true, filter:filterEnabled?"string":false, cellTemplate:textTemplate(function(r){ return PERFORMED_BY[r[11]]; }), cellParser:function(r){ return PERFORMED_BY[r[11]]; } }),
+      createColumn(12,"Own Account",195,{ editor:"list", listValues:createList(OWN_ACCOUNTS), listNumber:true, filter:filterEnabled?"string":false, cellTemplate:textTemplate(function(r){ return OWN_ACCOUNTS[r[12]]; }), cellParser:function(r){ return OWN_ACCOUNTS[r[12]]; } }),
+      createColumn("__ownNumber","Own number",115,{ readonly:true, filter:filterEnabled?"string":false, cellTemplate:textTemplate(function(r){ return OWN_NUMBERS[r[12]]; }), cellParser:function(r){ return OWN_NUMBERS[r[12]]; } }),
+      createColumn("__ownCurrency","Own Curr.",95,{ readonly:true, filter:filterEnabled?"string":false, cellTemplate:textTemplate(function(r){ return OWN_CURRENCIES[r[12]]; }), cellParser:function(r){ return OWN_CURRENCIES[r[12]]; } }),
+      createColumn(13,"Counter Party Account",200,{ readonly:true, filter:filterEnabled?"string":false, cellTemplate:textTemplate(function(r){ return accountValue(r[13],0); }), cellParser:function(r){ return accountValue(r[13],0); } }),
+      createColumn("__counterPartyBank","Counter Party Bank",160,{ readonly:true, filter:filterEnabled?"string":false, cellTemplate:textTemplate(function(r){ return accountValue(r[13],1); }), cellParser:function(r){ return accountValue(r[13],1); } }),
+      createColumn("__counterPartyCountry","Counter Party Country",180,{ readonly:true, filter:filterEnabled?"string":false, cellTemplate:textTemplate(function(r){ return accountValue(r[13],2); }), cellParser:function(r){ return accountValue(r[13],2); } })
+      ];
+
+
+   if(action==6){
+      columns.splice(4,0,createColumn("Wrap","Wrap",50,{
+         readonly:true, filter:false,
+         Formula:"'Text Text Text Text Text Text Text Text Text Text Text Text'.slice(0,Month*5)",
+         cellTemplate:function(h,p){ return h("span",{class:"WrapText"},wrapValue(p.model)); },
+         cellParser:wrapValue,
+         cellCompare:function(prop,a,b){ return wrapValue(a).localeCompare(wrapValue(b)); },
+         cellProperties:function(){ return {class:{WrapCell:true}, style:{padding:"0 4px"}}; }
+      }));
+   }
+
+   if(action==4||action==5) for(let i=1;i<=100;i++){
+      var extra=[
+         createColumn("__text"+i,"Text"+i,130,{ readonly:true, filter:false, cellTemplate:textTemplate(function(row){ return PERFORMED_BY[row[11]]+" "+i; }), cellParser:function(row){ return PERFORMED_BY[row[11]]+" "+i; } }),
+         createColumn("__num"+i,"Num"+i,100,{ readonly:true, filter:false, cellTemplate:textTemplate(function(row){ return FLEX_NUMBER_FORMAT.format(signedAmount(row)*i); },"CellRight"), cellParser:function(row){ return signedAmount(row)*i; }, cellCompare:function(prop,a,b){ return signedAmount(a)*i-signedAmount(b)*i; } }),
+         createColumn("__date"+i,"Date"+i,110,{ readonly:true, filter:false, cellTemplate:textTemplate(function(row){ return calculatedDate(row,i); }), cellParser:function(row){ return new Date(Number(row[1])+2000,Number(row[2])-Number(row[9]),Number(row[3])-i).getTime(); } }),
+         createColumn("__bool"+i,"Bool"+i,60,{ editor:"boolean", filter:false, cellTemplate:boolTemplate(function(row){ return !!row["__bool"+i]; }) })
+         ];
+      if(action==5) for(var k=0;k<4;k++){
+         extra[k].spanKind=k;
+         extra[k].spanIndex=i;
+         extra[k].cellProperties=spanProperties;
+         extra[k].cellTemplate=spanTemplate;
+         if(k==3) extra[k].readonly=function(props){ return props.rowIndex%3!=2; };
+         }
+      columns.push.apply(columns,extra);
+      }
+
+   // Initial sorting belongs to the columns. Assigning grid.sorting before
+   // mounting is not consumed by the SortingPlugin in the supplied bundle.
+   var orders=initialSortOrders(action);
+   for(var i=0;i<columns.length;i++){
+      var column=columns[i], prop=String(column.prop);
+      if(/^\d+$/.test(prop) && !column.cellCompare) column.cellCompare=numericCompare;
+      if(prop=="11") column.cellCompare=function(prop,a,b){ return labelCompare(PERFORMED_BY,prop,a,b); };
+      if(prop=="12") column.cellCompare=function(prop,a,b){ return labelCompare(OWN_ACCOUNTS,prop,a,b); };
+      if(orders[prop]) column.order=orders[prop];
+      column.excelExport={ columnProperties:excelHeaderProperties, cellProperties:excelCellProperties };
+      }
+   return columns;
+}
+function createFilter(){
+   return {
+      disableDynamicFiltering:false,
+      multiFilterItems:{
+         0:[{id:1,type:"eqN",value:1,relation:"or"},{id:2,type:"eqN",value:3,relation:"or"}],
+         __transactionDate:[{id:3,type:"gte",value:Date.UTC(2012,7,5),relation:"and"},{id:4,type:"lte",value:Date.UTC(2026,7,5),relation:"and"}],
+         5:[{id:5,type:"lte",value:1000,relation:"and"}],
+         __counterPartyBank:[{id:6,type:"notContains",value:"bank",relation:"and"}]
+         }
+      };
+}
+async function setGroupingExpanded(grid,expanded){
+   var plugin=(await grid.getPlugins()).find(function(candidate){
+      return typeof candidate.setAllGroupsExpanded==="function";
+   });
+   if(!plugin)throw new Error("This adapter requires Core's setAllGroupsExpanded API.");
+   return new Promise(function(resolve,reject){
+      var timer;
+      function clean(){clearTimeout(timer);grid.removeEventListener("aftertrimmed",committed);}
+      function committed(){clean();resolve();}
+      grid.addEventListener("aftertrimmed",committed);
+      timer=setTimeout(function(){clean();reject(new Error("Missing grouping aftertrimmed event."));},60000);
+      try{plugin.setAllGroupsExpanded(expanded);}catch(error){clean();reject(error);}
+   });
+}
+function createGrouping(expanded){
+   return {
+      props:["1","2","3","11","12"], expandedAll:expanded, prevExpanded:{}, preserveGroupingOnUpdate:true,
+      getGroupValue:function(row,prop){
+         if(prop==1) return Number(row[1])+2000;
+         if(prop==2) return MONTH_NAMES[row[2]];
+         if(prop==11) return PERFORMED_BY[row[11]];
+         if(prop==12) return OWN_ACCOUNTS[row[12]];
+         return row[prop];
+         }
+      };
+}
+function updateGroupToolbar(action){
+   var toolbar=document.getElementById("GroupToolbar");
+   if(action==7){
+      toolbar.className="Visible";
+      toolbar.innerHTML="<label>Pivot rows:</label><b>OwnAccount</b><b>Type</b><b>Channel</b>"+
+         "<label>Columns (descending):</label><b>Year</b><b>Month</b>"+
+         "<label>Values:</label><b>AmountUSD</b><b>FeeUSD (negative)</b>";
+      return;
+   }
+   if(action!=3){ toolbar.className=""; toolbar.innerHTML=""; return; }
+   toolbar.className="Visible";
+   toolbar.innerHTML="<label>Grouped by:</label><b>Year</b><b>Month</b><b>Day</b><b>Performed By</b><b>Own Account</b>";
+}
+
+function checkLocalGrid(){
+   if(window.customElements && customElements.get("revo-grid") && customElements.get("revogr-filter-panel") &&
+      window.RevoGridPro && typeof window.RevoGridPro.ExportExcelPlugin=="function" &&
+      window.CompareGridsOutputs && typeof window.CompareGridsOutputs.exportXlsx=="function") return true;
+   document.getElementById("Info").textContent = "RevoGrid Pro is not registered. Install the official trial package with npm install and run npm run build, then place the new revogrid.js beside this HTML.";
+   document.getElementById("Totals").textContent = "Missing or invalid local RevoGrid Pro bundle. See the browser console for details.";
+   return false;
+}
+
+document.addEventListener("DOMContentLoaded",function(){
+   var valid=checkLocalGrid();installOptionalActions();updateDataButtons();
+   if(valid && !selectionConstructor())
+      document.getElementById("Info").textContent=
+         "Delete/Copy and Panel selection are available. RowSelectPlugin is optional; "+
+         "without it the benchmark uses application-managed selection.";
+});
+
+function Start(url,action,name){
+   if(action==7&&!pivotAvailable())return info("Native Pivot is not available in this local bundle.");
+   if(dataBusy || collapseBusy || exportBusy || printableBusy || printableState || loadBusy || !checkLocalGrid()) return;
+   if((scrollPos!=null && scrollPos<=scrollCount) || (collapsePos!=null && collapsePos<collapseCount))
+      return info("Wait for the current grid operation to finish.");
+   loadBusy=true;
+   PlainName=name;
+   Name="<i>"+name+"</i>";
+   info("Creating "+Name+" ...");
+   document.getElementById("Totals").innerHTML="Loading data ...";
+   Load("data/"+url,Create,action,function(){ Load(url,Create,action); });
+}
+function Load(url,func,action,errorFunc){
+   var time=performance.now(), script=document.createElement("script");
+   script.src=url; script.async=true;
+   script.onload=function(){
+      var data=window.gridData;
+      window.gridData=null;
+      script.remove();
+      if(func) func(data,action,Math.round(performance.now()-time));
+      };
+   script.onerror=function(){
+      script.remove();
+      if(errorFunc) errorFunc(); else if(func) func(null,action,Math.round(performance.now()-time));
+      };
+   document.head.appendChild(script);
+}
+async function Create(data,action,time){
+   loadBusy=true;
+   closePrintable();
+   if(!data){
+      loadBusy=false;
+      info("Cannot load data for "+Name+".");
+      document.getElementById("Totals").innerHTML="Data file was not found.";
+      return;
+      }
+   if(!checkLocalGrid()){ loadBusy=false; return; }
+   var token=++CreateToken, renderStarted=performance.now();
+   try {
+   CurrentAction=action;
+   Rows=data;
+   selectedRows=new WeakSet();panelSelectedCount=0;
+   rowSelectionPlugin=null;
+   wrapWidth=50;
+   totalsToken++;
+   totalsSuspended=true;
+   clearTimeout(totalsTimer);
+   updateGroupToolbar(action);
+
+   var host=document.getElementById("GridHost");
+   host.innerHTML="";
+   Grid=document.createElement("revo-grid");
+   Grid.id="Grid";
+   Grid.classList.toggle("Heights",action==6);
+
+   Grid.accessible=false;
+   Grid.applyOnClose=true;
+   Grid.autoSizeColumn=false;
+   Grid.canDrag=false;
+   Grid.canMoveColumns=false;
+   Grid.disableVirtualX=false;
+   Grid.disableVirtualY=false;
+   Grid.exporting=false; // Do not load the unused Community CSV export plugin.
+   Grid.plugins=[window.RevoGridPro.ExportExcelPlugin];
+   if(selectionConstructor() && action!=7) Grid.plugins.push(selectionConstructor());
+   if(action==7){
+      var pivotAPI=pivotExports();
+      Grid.plugins.push(pivotAPI.PivotPlugin,pivotAPI.ColumnCollapsePlugin);
+   }
+   Grid.exportExcel={allowDrag:false}; // Export() supplies the opt-in row-stream provider explicitly.
+   Grid.frameSize=action==5?3:2;
+   Grid.range=true;
+   Grid.resize=true;
+   Grid.rowHeaders={ size:70 };
+   Grid.rowSize=20;
+   Grid.theme="compact";
+   Grid.useClipboard={ rangeFill:true };
+   Grid.virtualX=["rgCol"];
+   Grid.editors={ list:ListEditor, boolean:BooleanEditor, number:NumberEditor, date:DateEditor };
+   Grid.columns=action==7?[]:buildColumns(action);
+   Grid.filter=action==1?createFilter():false;
+   Grid.grouping=action==3?createGrouping(true):undefined;
+   if(action==7)installPivot(Grid);
+
+   Grid.addEventListener("beforeedit",handleBeforeEdit);
+   Grid.addEventListener("afteredit",function(){ Grid.refresh("rgRow"); scheduleTotals(); });
+   Grid.addEventListener("afterfilterapply",scheduleTotals);
+   Grid.addEventListener("aftertrimmed",scheduleTotals);
+
+   var grid=Grid, rendered=false, sorted=action!=2 && action!=3;
+   // Large filters may deliberately expose items=[] while calculating.
+   // An empty viewport is not a final result until this source's filter commits.
+   // https://github.com/revolist/revogrid/blob/main/src/plugins/filter/filter.plugin.tsx
+   var filtered=action!=1, filterGeneration=0;
+   var sectionFilterGeneration=new WeakMap();
+   var revision=0, lastRevision=-1, stableFrames=0, frame=0, finished=false;
+   var renderedSections=new WeakSet(), renderingSections=new Set();
+   // aftergridrender only covers the outer component. afterrender belongs to
+   // revogr-data, including the independently rendered pinned column sections.
+   // API: https://rv-grid.com/guide/api/data
+   // Browser paint is not exposed as an exact per-element timestamp: this
+   // measures DOM/layout readiness followed by quiet paint opportunities.
+   function invalidate(){ revision++; }
+   function onRendered(){ rendered=true; invalidate(); }
+   function onSorted(event){
+      if(event.detail && event.detail.types && event.detail.types.indexOf("rgRow")<0) return;
+      sorted=true;
+      invalidate();
+   }
+   function onBeforeFilter(event){
+      if(action!=1) return;
+      filtered=false;
+      filterGeneration++;
+      invalidate();
+   }
+   function onFilterApplied(event){
+      if(action!=1) return;
+      // RevoGrid copies the array in dataSourceChanged():
+      // const newSource = [...beforesourceset.detail.source].
+      // Thus the plugin's event.detail.source is NOT grid.source / data.
+      // This listener belongs to this newly created grid (one source load).
+      // Check the full source length only to reject initialization over [].
+      // Never compare the input array and the internal array by identity.
+      // https://github.com/revolist/revogrid/blob/main/src/components/revoGrid/revo-grid.tsx
+      var appliedSource=event.detail && event.detail.source;
+      if(!appliedSource || appliedSource.length!==data.length) return;
+      filtered=true;
+      filterGeneration++;
+      invalidate();
+   }
+   function dataSection(event){
+      return event.composedPath().find(function(node){
+         return node && node.localName=="revogr-data";
+      });
+   }
+   function onBeforeData(event){
+      var section=dataSection(event);
+      if(!section) return;
+      renderingSections.add(section);
+      renderedSections.delete(section);
+      invalidate();
+   }
+   function onDataRendered(event){
+      var section=dataSection(event);
+      if(!section) return;
+      renderingSections.delete(section);
+      renderedSections.add(section);
+      if(filtered) sectionFilterGeneration.set(section,filterGeneration);
+      invalidate();
+   }
+   var listeners=[
+      ["aftergridrender",onRendered], ["aftersortingapply",onSorted],
+      ["beforedatarender",onBeforeData], ["afterrender",onDataRendered],
+      ["aftersourceset",invalidate], ["beforefilterapply",onBeforeFilter],
+      ["afterfilterapply",onFilterApplied],
+      ["aftertrimmed",invalidate], ["beforerowdefinition",invalidate],
+      ["contentsizechanged",invalidate]
+   ];
+   listeners.forEach(function(pair){ grid.addEventListener(pair[0],pair[1],true); });
+   var observer=new MutationObserver(invalidate);
+   observer.observe(grid,{subtree:true,childList:true,characterData:true,attributes:true});
+   function cleanup(){
+      finished=true;
+      cancelAnimationFrame(frame);
+      clearTimeout(watchdog);
+      observer.disconnect();
+      listeners.forEach(function(pair){ grid.removeEventListener(pair[0],pair[1],true); });
+   }
+   function viewportReady(){
+      if(!rendered || !sorted || !filtered || document.visibilityState!="visible" ||
+         grid._benchmarkHeightsPending ||
+         (action==7 && (!grid._benchmarkPivot || !grid._benchmarkPivot.ready))) return false;
+      var bounds=grid.getBoundingClientRect();
+      if(bounds.width<=0 || bounds.height<=0) return false;
+      var sections=Array.from(grid.querySelectorAll("revogr-data")).filter(function(section){
+         return (section.type || section.getAttribute("type"))=="rgRow" &&
+            (section.colType || section.getAttribute("col-type"))!="rowHeaders";
+      });
+      if(!sections.length) return false;
+      var active=0;
+      for(var i=0;i<sections.length;i++){
+         var section=sections[i], cols=section.viewportCol && section.viewportCol.get("items");
+         if(!cols || !cols.length) continue; // No visible columns in this section.
+         active++;
+         if(!renderedSections.has(section) || renderingSections.has(section)) return false;
+         var items=section.dataStore && section.dataStore.get("items");
+         var visible=section.viewportRow && section.viewportRow.get("items");
+         if(!items || !visible) return false;
+         // Empty filtered results are valid, but an empty initial viewport
+         // while there are still projected rows is NOT a completed render.
+         if(items.length && !visible.length) return false;
+         if(action==1 && items.length &&
+            sectionFilterGeneration.get(section)!==filterGeneration) return false;
+         var rowCount=section.querySelectorAll(".rgRow").length;
+         // A genuinely empty result is valid only after afterfilterapply.
+         // It need not trigger another data render if the DOM was already empty.
+         if(!items.length && (visible.length || rowCount)) return false;
+         if(rowCount<visible.length) return false;
+      }
+      return active>0;
+   }
+   function pollPaint(){
+      if(finished) return;
+      if(token!=CreateToken || Grid!=grid || !grid.isConnected){ cleanup(); return; }
+      if(observer.takeRecords().length) invalidate();
+      if(action==7 && grid._benchmarkPivot && grid._benchmarkPivot.error){
+         var error=grid._benchmarkPivot.error;
+         cleanup();loadBusy=false;totalsSuspended=false;updateDataButtons();
+         errorInfo(error);return;
+      }
+      if(!viewportReady()){
+         stableFrames=0;
+         lastRevision=-1;
+      } else if(lastRevision!=revision){
+         lastRevision=revision;
+         stableFrames=0;
+      } else if(++stableFrames>=2){
+         // Two complete frame intervals have elapsed with the actual row DOM
+         // ready and unchanged. Capture the time BEFORE any optional alert.
+         var elapsed=Math.round(performance.now()-renderStarted);
+         cleanup();
+         loadBusy=false;
+         updateDataButtons();
+         info("Load "+Name+": <b>"+time+"</b> ms; Render + paint (viewport): <b>"+elapsed+"</b> ms");
+         totalsSuspended=false;
+         scheduleTotals();
+         // Original visual diagnostic. elapsed was captured BEFORE the dialog,
+         // so time spent waiting for OK is not part of the benchmark.
+         //alert("ok");
+         return;
+      }
+      frame=requestAnimationFrame(pollPaint);
+   }
+   // A failure is reported, never converted to a successful benchmark time.
+   var watchdog=setTimeout(function(){
+      if(finished) return;
+      cleanup();
+      if(token!=CreateToken) return;
+      loadBusy=false;
+      totalsSuspended=false;
+      info("Render measurement failed: the row viewport did not become ready within 10 minutes. Keep this tab visible and check the console.");
+      scheduleTotals();
+   },600000);
+   frame=requestAnimationFrame(pollPaint);
+   if(action==5) grid.addEventListener("aftercolumnresize",function(){ grid.refresh("rgRow"); });
+   grid.addEventListener("aftergridinit",function(){ updateExportButton(grid); installRowSelection(grid); },{ once:true });
+   if(action==6){
+      Grid.rowDefinitions=heightDefinitions(Rows);
+      installHeights(Grid);
+   }
+   Grid.source=action==7?pivotSource(Rows,Grid):Rows;
+   host.appendChild(Grid);
+   } catch(error){
+      if(typeof cleanup=="function" && typeof observer!="undefined" && observer) cleanup();
+      loadBusy=false;
+      updateDataButtons();
+      totalsSuspended=false;
+      console.error("Grid creation failed:",error);
+      document.getElementById("Info").textContent="Grid creation failed: "+error.message;
+   }
+}
+
+function handleBeforeEdit(event){
+   var detail=event.detail||event, prop=detail.prop, row=detail.model, value=detail.val;
+   if(!Array.isArray(row)) return;
+   if(prop=="__transactionDate"){
+      event.preventDefault();
+      var date=new Date(value+"T00:00:00Z");
+      if(!isNaN(date.getTime())){
+         row[1]=date.getUTCFullYear()-2000; row[2]=date.getUTCMonth(); row[3]=date.getUTCDate();
+         Grid.refresh("rgRow");
+         if(Grid._benchmarkUpdateHeights) Grid._benchmarkUpdateHeights();
+         scheduleTotals();
+         }
+      return;
+      }
+   if(prop==5){
+      value=Number(value)||0;
+      row[4]=value>=0?1:0;
+      detail.val=Math.abs(value);
+      event.val=detail.val;
+      }
+   else if(prop==3||prop==6){
+      detail.val=Number(value)||0;
+      event.val=detail.val;
+      }
+   else if(prop==4||prop==10||String(prop).indexOf("__bool")==0){
+      detail.val=value?1:0;
+      event.val=detail.val;
+      }
+}
+
+function scheduleTotals(){
+   if(totalsSuspended||!Grid||!Rows) return;
+   clearTimeout(totalsTimer);
+   var token=++totalsToken;
+   totalsTimer=setTimeout(function(){ updateTotals(token); },50);
+}
+async function updateTotals(token){
+   if(!Grid||!Rows||token!=totalsToken) return;
+   var total=document.getElementById("Totals");
+   total.innerHTML="Calculating totals ...";
+   await new Promise(function(resolve){ setTimeout(resolve,0); });
+   var data=CurrentAction==1||CurrentAction==3?await Grid.getVisibleSource():Rows;
+   if(token!=totalsToken) return;
+   var count=0,plus=0,minus=0,fees=0;
+   for(var i=0;i<data.length;i++){
+      var row=data[i];
+      if(!isDataRow(row)) continue;
+      var rate=USD_PER_UNIT[row[7]]||0,amount=Number(row[5])||0,fee=Number(row[6])||0;
+      if(row[4]) plus+=rate*amount; else minus+=rate*amount;
+      fees+=rate*fee; count++;
+      }
+   var balance=plus-minus;
+   total.innerHTML="Total: <b>"+INTEGER_FORMAT.format(count)+"</b>&nbsp; payments; income: <b>"+MONEY_FORMAT.format(plus)+"</b>&nbsp; USD; expenses: <b>"+MONEY_FORMAT.format(-minus)+"</b>&nbsp; USD; balance: <b class='"+(balance>=0?"BalancePlus":"BalanceMinus")+"'>"+MONEY_FORMAT.format(balance)+"</b>&nbsp; USD; fees: <b>"+MONEY_FORMAT.format(fees)+"</b>&nbsp; USD";
+}
+
+
+// ==== Heights (action = 6) ====
+// Formula is evaluated directly, not with eval. Month is the existing numeric,
+// zero-based month field row[2], exactly as used by the Month editor.
+// RevoGrid rowDefinitions API: https://rv-grid.com/guide/row/height
+const WRAP_TEXT="Text Text Text Text Text Text Text Text Text Text Text Text";
+var wrapWidth=50, wrapHeights=null, wrapMeasureCache=new Map();
+function wrapValue(row){ return WRAP_TEXT.slice(0,Number(row[2])*5); }
+function measureWrapHeights(width){
+   wrapWidth=Math.max(10,Number(width)||50);
+   var font=getComputedStyle(document.body).fontFamily;
+   var key=wrapWidth+"|"+font;
+   if(wrapMeasureCache.has(key)) return wrapHeights=wrapMeasureCache.get(key);
+   // The cell has 4px padding on either side and a 1px grid border.
+   // Measure the actual browser line wrapping once for each possible result.
+   var probe=document.createElement("div");
+   probe.className="WrapText";
+   Object.assign(probe.style,{
+      position:"absolute", visibility:"hidden", pointerEvents:"none", left:"0", top:"0",
+      width:Math.max(1,wrapWidth-9)+"px", fontFamily:font, fontSize:"12px",
+      fontWeight:"400", lineHeight:"20px"
+   });
+   document.body.appendChild(probe);
+   var result=new Map();
+   try {
+      for(var n=0;n<=WRAP_TEXT.length;n++){
+         var text=WRAP_TEXT.slice(0,n);
+         probe.textContent=text;
+         result.set(text,Math.max(20,Math.ceil(probe.getBoundingClientRect().height)));
+      }
+   } finally { probe.remove(); }
+   wrapMeasureCache.set(key,result);
+   return wrapHeights=result;
+}
+function wrapHeight(row){
+   if(Grid && Grid._benchmarkWrapRemoved)return 20;
+   return (wrapHeights||measureWrapHeights(wrapWidth)).get(wrapValue(row))||20;
+}
+function heightDefinitions(rows,items){
+   var heights=measureWrapHeights(wrapWidth), definitions=[];
+   var count=items?items.length:rows.length;
+   for(var i=0;i<count;i++){
+      var row=rows[items?items[i]:i];
+      var size=isDataRow(row)?heights.get(wrapValue(row))||20:20;
+      // Explicitly reset short rows too: some bundles merge size maps rather
+      // than replacing them when rowDefinitions changes.
+      definitions.push({type:"rgRow",index:i,size:size});
+   }
+   return definitions;
+}
+function installHeights(grid){
+   var timer=null, revision=0;
+   function schedule(){
+      clearTimeout(timer);
+      var ticket=++revision;
+      grid._benchmarkHeightsPending=true;
+      timer=setTimeout(async function(){
+         if(Grid!=grid || CurrentAction!=6) return;
+         try {
+            var columns=await grid.getColumns();
+            var column=columns.find(function(c){ return c.prop=="Wrap"; });
+            measureWrapHeights(column && column.size || 50);
+            var store=await grid.getSourceStore("rgRow");
+            if(Grid!=grid || ticket!=revision) return;
+            grid._benchmarkWrapRemoved=!column;
+            grid.rowDefinitions=column?heightDefinitions(store.get("source"),store.get("items")):
+               store.get("items").map(function(unused,index){return {type:"rgRow",index:index,size:20};});
+         } catch(error){ console.error("Row heights:",error); }
+         finally { if(ticket==revision) grid._benchmarkHeightsPending=false; }
+      },0);
+   }
+   ["aftersourceset","aftersortingapply","afterfilterapply","aftertrimmed",
+    "afteredit","aftercolumnresize"].forEach(function(type){ grid.addEventListener(type,schedule); });
+   // Copy/delete and intercepted date edits also call scheduleTotals().
+   grid._benchmarkUpdateHeights=schedule;
+}
+
+// ==== Native Pro XLSX export ====
+// The native plugin owns data collection and the sorting/filter projection.
+// The opt-in native row stream feeds the maintained incremental OOXML writer.
+// Group outlines, merges and worksheet splits are owned by this adapter.
+// These callbacks format values computed by the benchmark cell templates.
+var exportTime=null, exportBusy=false;
+const EXCEL_ROW_LIMIT=1048576;
+const EXCEL_MONEY_FORMAT='#,##0.00;[Red]-#,##0.00';
+
+function excelHeaderProperties(context){
+   return { value:String(context.value||context.column.name||""), type:String,
+      fontWeight:"bold", backgroundColor:"#eff6ff", height:22.5 };
+}
+function excelCellProperties(context){
+   var row=context.model, prop=String(context.column.prop);
+   if(!isDataRow(row)) return; // Only actual group headers keep group formatting.
+   if(context.column._benchmarkBlankKind){
+      var kind=context.column._benchmarkBlankKind,value=row[prop];
+      return {
+         value:kind=="bool"?!!value:(value??""),
+         type:kind=="bool"?Boolean:String,
+         align:kind=="bool"?"center":kind=="num"?"right":"left",
+         alignVertical:"center",fontSize:9,
+         height:CurrentAction==6?wrapHeight(row)*0.75:15
+      };
+   }
+   var value, type=String, format, align="left", color;
+   switch(prop){
+      case "Wrap": value=wrapValue(row); break;
+      case "__panel": value=""; break;
+      case "__transactionId": value=String(context.rowIndex+30000000); break;
+      case "__transactionDate": value=new Date(transactionTime(row)); type=Date; format="m/d/yyyy"; break;
+      case "0": value=STATUS_NAMES[row[0]]||""; break;
+      case "1": value=Number(row[1])+2000; type=Number; format="0"; break;
+      case "2": value=MONTH_NAMES[row[2]]||""; break;
+      case "3": value=Number(row[3]); type=Number; format="0"; break;
+      case "4": value=!!row[4]; type=Boolean; break;
+      case "5": value=signedAmount(row); type=Number; format=EXCEL_MONEY_FORMAT; color=value<0?"#dc2626":"#1d4ed8"; break;
+      case "6": value=Number(row[6]); type=Number; format="#,##0.00"; break;
+      case "7": value=CURRENCIES[row[7]]||""; break;
+      case "__amountUsd": value=USD_PER_UNIT[row[7]]*signedAmount(row); type=Number; format=EXCEL_MONEY_FORMAT; color=value<0?"#dc2626":"#1d4ed8"; break;
+      case "__feeUsd": value=USD_PER_UNIT[row[7]]*Number(row[6]); type=Number; format="#,##0.00"; break;
+      case "8": value=PAYMENT_TYPES[row[8]]||""; break;
+      case "9": value=CHANNELS[row[9]]||""; break;
+      case "10": value=!!row[10]; type=Boolean; break;
+      case "11": value=PERFORMED_BY[row[11]]||""; break;
+      case "12": value=OWN_ACCOUNTS[row[12]]||""; break;
+      case "__ownNumber": value=OWN_NUMBERS[row[12]]||""; break;
+      case "__ownCurrency": value=OWN_CURRENCIES[row[12]]||""; break;
+      case "13": value=String(accountValue(row[13],0)); break;
+      case "__counterPartyBank": value=String(accountValue(row[13],1)); break;
+      case "__counterPartyCountry": value=String(accountValue(row[13],2)); break;
+      default:
+         var match=/^__(text|num|date|bool)(\d+)$/.exec(prop);
+         if(!match) return;
+         var index=Number(match[2]);
+         if(match[1]=="text") value=(PERFORMED_BY[row[11]]||"")+" "+index;
+         else if(match[1]=="num"){ value=signedAmount(row)*index; type=Number; format="#,##0.##"; }
+         else if(match[1]=="date"){
+            var date=new Date(Number(row[1])+2000,Number(row[2])-Number(row[9]),Number(row[3])-index);
+            value=new Date(Date.UTC(date.getFullYear(),date.getMonth(),date.getDate()));
+            type=Date; format="mm/dd/yyyy";
+            }
+         else { value=!!row[prop]; type=Boolean; }
+      }
+   if(type==Number) align="right";
+   if(type==Boolean) align="center";
+   if(type==Number && !Number.isFinite(value)) throw new Error("Invalid number in export column "+context.column.name);
+   return { value:value, type:type, format:format, align:align, alignVertical:"center",
+      textColor:color, fontSize:9, wrap:prop=="Wrap",
+      height:CurrentAction==6 ? wrapHeight(row)*0.75 : 15 }; // 20 CSS pixels = 15 points.
+}
+
+function findExcelExporter(plugins){
+   var constructor=window.RevoGridPro && window.RevoGridPro.ExportExcelPlugin;
+   return constructor ? plugins.find(function(plugin){ return plugin instanceof constructor; }) : null;
+}
+async function updateExportButton(grid){
+   try {
+      var excel=findExcelExporter(await grid.getPlugins());
+      if(Grid!=grid) return;
+      var button=document.getElementById("ExportButton");
+      document.getElementById("PrintableButton").disabled=printableBusy || exportBusy || CurrentAction==7;
+      button.textContent="Export to XLSX";
+      button.disabled=exportBusy || !excel || CurrentAction==7;
+      button.title=CurrentAction==7 ? "The payment XLSX transformer does not support Pivot models." : excel ? (CurrentAction==3?
+         "Native row stream + incremental OOXML tree writer":
+         "Native RevoGrid Pro row-stream export / incremental XLSX") : "ExportExcelPlugin is not registered. Rebuild revogrid.js with Pro.";
+      }
+   catch(error){
+      if(Grid==grid) document.getElementById("ExportButton").title=error.message;
+      }
+}
+var lastExportOutput=null;
+async function Export(){
+   if(CurrentAction==7)return info("This payment XLSX provider does not support generated Pivot models.");
+   if(dataBusy || collapseBusy || exportBusy || printableBusy || printableState || loadBusy) return;
+   if(!Grid) return info("The grid is not loaded yet!");
+   if(totalsSuspended || (scrollPos!=null && scrollPos<=scrollCount) ||
+      (collapsePos!=null && collapsePos<collapseCount)) return info("Wait for the current grid operation to finish.");
+   var grid=Grid, name=Name, action=CurrentAction, filename="revogrid-"+PlainName.replace(/\s+/g,"-")+".xlsx";
+   var controls=Array.from(document.querySelectorAll(".Toolbar button")).map(function(button){ return [button,button.disabled]; });
+   var previousInert=grid.inert, previousTotals=totalsSuspended;
+   exportBusy=true; grid.inert=true;
+   controls.forEach(function(pair){pair[0].disabled=true;});
+   window.BenchmarkOutput={kind:"xlsx",status:"preparing",endpoint:"complete file-backed XLSX",filename:filename};
+   try {
+      await Promise.all((grid.jobsBeforeRender||[]).map(function(job){return typeof job=="function"?job():job;}));
+      if(Grid!=grid) return;
+      var excel=findExcelExporter(await grid.getPlugins());
+      if(!excel || !window.CompareGridsOutputs) throw new Error("Rebuild the Pro and CompareGrids output bundles.");
+      if(lastExportOutput){lastExportOutput.download.revoke();await lastExportOutput.result.dispose();lastExportOutput=null;}
+      clearTimeout(totalsTimer); totalsToken++; totalsSuspended=true;
+      exportTime=performance.now();
+      info("Exporting "+name+" to streamed XLSX ...");
+      await new Promise(function(resolve){requestAnimationFrame(function(){setTimeout(resolve,0);});});
+      var result;
+      await excel.export({workbookName:filename,sheetName:"Payments",provider:{id:"comparegrids-streaming-xlsx",
+         async exportRows(context){
+            window.BenchmarkOutput.status="writing";
+            result=await CompareGridsOutputs.exportXlsx(context,{
+               action:action,isDataRow:isDataRow,isGroupRow:isGroupRow,groupLabel:groupLabel,groupDepth:groupDepth,
+               onProgress:function(progress){window.BenchmarkOutput.progress=progress;}
+            });
+         }
+      }});
+      if(!result) throw new Error("The row-stream provider did not return a complete workbook.");
+      var download=CompareGridsOutputs.downloadFile(result.file,filename);
+      lastExportOutput={result:result,download:download};
+      var elapsed=performance.now()-exportTime;
+      window.BenchmarkOutput={kind:"xlsx",status:"complete",endpoint:"complete file-backed XLSX",filename:filename,
+         rows:result.rows,columns:result.columns,sheets:result.sheets,bytes:result.file.size,elapsedMs:elapsed,url:download.url};
+      if(Grid==grid) info("Export "+name+" (streamed XLSX, "+result.sheets+" sheet"+(result.sheets==1?"":"s")+"): <b>"+Math.round(elapsed)+"</b> ms");
+   } catch(error){
+      console.error("Streaming XLSX export failed:",error);
+      window.BenchmarkOutput.status="failed";window.BenchmarkOutput.error=String(error);
+      if(Grid==grid) document.getElementById("Info").textContent="XLSX export failed: "+error.message;
+   } finally {
+      exportBusy=false;grid.inert=previousInert;totalsSuspended=previousTotals;
+      controls.forEach(function(pair){pair[0].disabled=pair[1];});
+      if(Grid==grid){scheduleTotals();updateExportButton(grid);}
+   }
+}
+
+// ==== Printable: complete paginated PDF, file-backed and page-flushed ====
+// This maintained integration changes the endpoint from a giant static DOM to
+// a downloadable PDF with every projected row/column and a first-page preview.
+// Its timings must not replace the historical CompareGrids DOM-print timings.
+var printableBusy=false, printableState=null;
+function nextPaint(){return new Promise(function(resolve){requestAnimationFrame(function(){requestAnimationFrame(resolve);});});}
+function printableEscape(event){if(event.key=="Escape")closePrintable(event);}
+function closePrintable(event){
+   var state=printableState;if(!state)return;
+   if(event){event.preventDefault();event.stopPropagation();}
+   printableState=null;printableBusy=false;state.cancelled=true;state.abort.abort();
+   window.removeEventListener("keydown",printableEscape,true);
+   document.documentElement.classList.remove("PrintableMode");document.body.classList.remove("PrintableMode");
+   document.getElementById("PrintableHost").replaceChildren();
+   state.cleanup=(async function(){
+      var preview=state.preview;
+      if(!preview && state.previewPromise){try{preview=await state.previewPromise;}catch(error){if(!state.cancelled)throw error;}}
+      // Stop all outstanding range reads before removing the file they read.
+      try{if(preview)await preview.dispose();}
+      finally{if(state.download)state.download.revoke();if(state.result)await state.result.dispose();}
+   })().catch(function(error){console.error("Printable cleanup:",error);});
+   state.grid.inert=state.inert;totalsSuspended=state.totalsSuspended;
+   state.controls.forEach(function(pair){pair[0].disabled=pair[1];});window.scrollTo(state.x,state.y);
+   if(!state.complete){
+      if(window.BenchmarkOutput)window.BenchmarkOutput.status="cancelled";
+      if(Grid==state.grid)info("Printable "+state.name+" cancelled.");
+   }
+   if(Grid==state.grid){scheduleTotals();updateExportButton(state.grid);}
+}
+function printableValue(column,row,index){
+   var prop=String(column.prop);
+   if(prop=="__panel") return "";
+   if(column._benchmarkBlankKind)return String(row[prop]??"");
+   if(prop=="__transactionDate") return transactionDate(row);
+   var extra=/^__date(\d+)$/.exec(prop);
+   if(extra) return calculatedDate(row,Number(extra[1]));
+   var cell=excelCellProperties({model:row,column:column,rowIndex:index});
+   if(!cell) return String(row[prop]??"");
+   if(typeof cell.value=="number"){
+      if(["5","6","__amountUsd","__feeUsd"].includes(prop)) return MONEY_FORMAT.format(cell.value);
+      if(/^__num/.test(prop)) return FLEX_NUMBER_FORMAT.format(cell.value);
+      return String(cell.value);
+   }
+   return String(cell.value??"");
+}
+async function Printable(){
+   if(CurrentAction==7)return info("This payment PDF adapter does not support generated Pivot models.");
+   if(dataBusy || printableState || printableBusy || exportBusy || collapseBusy || loadBusy)return;
+   if(!Grid)return info("The grid is not loaded yet!");
+   if(totalsSuspended || (scrollPos!=null && scrollPos<=scrollCount) ||
+      (collapsePos!=null && collapsePos<collapseCount))return info("Wait for the current grid operation to finish.");
+   var grid=Grid,state=null;printableBusy=true;
+   try {
+      await Promise.all((grid.jobsBeforeRender||[]).map(function(job){return typeof job=="function"?job():job;}));
+      if(Grid!=grid)return;
+      if(!window.CompareGridsOutputs)throw new Error("Rebuild the CompareGrids output bundle.");
+      var store=await grid.getSourceStore("rgRow"),source=store.get("source"),items=store.get("items").slice();
+      var columns=(await grid.getColumns()).slice().sort(function(a,b){
+         function rank(column){return column.pin=="colPinStart"?0:column.pin=="colPinEnd"?2:1;}
+         return rank(a)-rank(b);
+      });
+      state={grid:grid,name:Name,inert:grid.inert,totalsSuspended:totalsSuspended,
+         controls:Array.from(document.querySelectorAll(".Toolbar button")).map(function(button){return [button,button.disabled];}),
+         x:window.scrollX,y:window.scrollY,started:performance.now(),complete:false,cancelled:false,abort:new AbortController()};
+      printableState=state;clearTimeout(totalsTimer);totalsToken++;totalsSuspended=true;grid.inert=true;
+      state.controls.forEach(function(pair){pair[0].disabled=true;});
+      var host=document.getElementById("PrintableHost");host.replaceChildren();
+      var caption=document.createElement("div");caption.className="PrintableCaption";
+      var label=document.createElement("span");label.textContent="Preparing complete PDF: "+INTEGER_FORMAT.format(items.length)+" projected rows; all columns. ";
+      var close=document.createElement("button");close.textContent="Return to grid / cancel";close.onclick=closePrintable;
+      caption.append(label,close);host.appendChild(caption);
+      document.documentElement.classList.add("PrintableMode");document.body.classList.add("PrintableMode");
+      window.addEventListener("keydown",printableEscape,true);
+      window.BenchmarkOutput={kind:"pdf",status:"writing",endpoint:"complete paginated PDF",rows:items.length,columns:columns.length+1};
+      info("Preparing Printable "+state.name+" (complete PDF) ...");await nextPaint();
+      var result=await CompareGridsOutputs.printablePdf({source:source,items:items,columns:columns,action:CurrentAction,
+         title:PlainName||"RevoGrid payments",isDataRow:isDataRow,isGroupRow:isGroupRow,groupLabel:groupLabel,groupDepth:groupDepth,
+         isSelected:function(row){return selectedRows.has(row);},signedAmount:signedAmount,printableValue:printableValue,
+         signal:state.abort.signal,onProgress:function(progress){window.BenchmarkOutput.progress=progress;}
+      });
+      if(printableState!=state || Grid!=grid){await result.dispose();return;}
+      state.result=result;
+      var filename="revogrid-"+PlainName.replace(/\s+/g,"-")+".pdf";
+      state.download=CompareGridsOutputs.downloadFile(result.file,filename);
+      label.textContent=INTEGER_FORMAT.format(result.rows)+" projected rows; "+result.columns+" columns; "+result.pages+" complete PDF pages. ";
+      var open=document.createElement("a");open.href=state.download.url;open.target="_blank";open.rel="noopener";open.textContent="Open PDF to print";open.style.marginLeft="12px";caption.appendChild(open);
+      var fileElapsed=performance.now()-state.started,previewStarted=performance.now();
+      window.BenchmarkOutput.status="file-complete";window.BenchmarkOutput.fileElapsedMs=fileElapsed;
+      state.previewPromise=CompareGridsOutputs.previewPdf(result.file,host,{signal:state.abort.signal});
+      state.preview=await state.previewPromise;
+      if(printableState!=state || Grid!=grid){await state.preview.dispose();return;}
+      if(state.preview.state.pages!=result.pages)throw new Error("PDF preview page count differs from the completed document.");
+      state.complete=true;printableBusy=false;
+      var elapsed=performance.now()-state.started,previewElapsed=performance.now()-previewStarted;
+      window.BenchmarkOutput={kind:"pdf",status:"complete",endpoint:"complete paginated PDF + rendered first page",filename:filename,rows:result.rows,
+         columns:result.columns,pages:result.pages,pageWidth:result.pageWidth,pageHeight:result.pageHeight,
+         bytes:result.file.size,elapsedMs:elapsed,fileElapsedMs:fileElapsed,previewElapsedMs:previewElapsed,
+         preview:state.preview.state,fontCache:result.fontCache,fontSetup:result.fontSetup,fontCoverage:result.fontCoverage,commandCache:result.commandCache,borders:result.borders,
+         pageCommands:result.pageCommands,compression:result.compression,url:state.download.url};
+      info("Printable "+state.name+" (PDF / "+INTEGER_FORMAT.format(result.rows)+" rows / "+result.pages+" pages): <b>"+Math.round(elapsed)+"</b> ms");
+   } catch(error){
+      if(state && state.cancelled)return;
+      console.error("Printable PDF failed:",error);
+      if(printableState==state)closePrintable();
+      window.BenchmarkOutput={kind:"pdf",status:"failed",error:String(error),endpoint:"complete paginated PDF"};
+      if(Grid==grid)document.getElementById("Info").textContent="Printable PDF failed: "+error.message;
+   } finally {if(!printableState || printableState==state)printableBusy=false;}
+}
+
+// ==== Scroll ====
+var scrollCount=200,scrollTime=null,scrollPos=null,scrollStep=null,scrollRows=null;
+async function Scroll(first){
+   if(dataBusy || collapseBusy || exportBusy || printableBusy || printableState || loadBusy) return;
+   if(!Grid) return info("The grid is not loaded yet!");
+   if(first){
+      scrollTime=performance.now(); scrollPos=0;
+      var visible=await Grid.getVisibleSource();
+      scrollRows=visible.length;
+      scrollStep=Math.max(1,Math.ceil(scrollRows/scrollCount));
+      }
+   await Grid.scrollToRow(Math.min(Math.max(0,scrollRows-1),scrollPos*scrollStep));
+   if(scrollPos++<scrollCount) setTimeout(Scroll,1);
+   else {
+      var time=Math.round(performance.now()-scrollTime);
+      info("Scroll "+Name+": <b>"+time+"</b> ms; Single scroll took <b>"+Math.round(time/20)/10+"</b> ms (<b>"+(time<=4000?"smooth":time<=10000?"slightly choppy":time<=20000?"choppy":"bad")+"</b>)");
+      }
+}
+
+// ==== Collapse / expand individual group rows ====
+var collapseBusy=false, collapseRowLimit=100;
+
+/* Collapse benchmark patch, 2026-09-17.
+ * Primary: invocation -> state operation completion.
+ * Secondary: invocation -> last observed DOM/render activity (estimate).
+ * Confirmation frames, scrolling, lookup and initial reset are NOT timed.
+ * DOM estimate is not physical paint; MutationObserver records delivery time.
+ * Quiet-frame confirmation cannot prove the absence of later deferred work.
+ * No library method is replaced. Existing page adapters remain installed.
+ */
+(function () {
+"use strict";
+const TIMEOUT = 60000;
+
+function assertVisible() {
+  if (document.visibilityState !== "visible")
+    throw new Error("Keep this tab visible. Hidden-tab samples are discarded.");
+}
+function statistics(values) {
+  if (!values.length) return null;
+  const sorted = values.slice().sort((a,b) => a-b);
+  const n = sorted.length;
+  return {
+    count:n, mean:values.reduce((a,b) => a+b,0)/n,
+    median:n%2 ? sorted[(n-1)/2] : (sorted[n/2-1]+sorted[n/2])/2,
+    p95:sorted[Math.ceil(n*0.95)-1], min:sorted[0], max:sorted[n-1]
+  };
+}
+function summarize(samples, key, field) {
+  return statistics(samples.filter(s => s.operation === key).map(s => s[field]));
+}
+function fmt(n) { return n.toFixed(3); }
+function report(engine, name, samples) {
+  const result = {
+    engine, dataset:name, date:new Date().toISOString(),
+    definitions:{
+      stateMs:engine === "RevoGrid"
+        ? "Native groupexpandclick dispatch through aftertrimmed completion; excludes scrolling and confirmation frames."
+        : "Synchronous native expand/collapse call, including any synchronous DOM work; excludes scrolling and confirmation frames.",
+      domMs:"Estimate to last observed DOM mutation/render activity, not physical paint. Quiet-frame confirmation is excluded.",
+      caution:"State endpoints differ between libraries. Existing HTML adapters remain active."
+    },
+    samples,
+    expand:{state:summarize(samples,"expand","stateMs"),dom:summarize(samples,"expand","domMs")},
+    collapse:{state:summarize(samples,"collapse","stateMs"),dom:summarize(samples,"collapse","domMs")}
+  };
+  window.CollapseBenchmarkResult = result;
+  console.table(samples);
+  console.log("CollapseBenchmarkResult",result);
+  function part(label, stat) {
+    return label+": <b>"+fmt(stat.mean)+"</b> ms/op"+
+      " (median "+fmt(stat.median)+", p95 "+fmt(stat.p95)+")";
+  }
+  const label=String(name || engine).replace(/[&<>"\']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","\'":"&#39;"}[ch]));
+  info("<i>"+label+"</i> — Group state: "+part("Expand",result.expand.state)+"; "+
+    part("Collapse",result.collapse.state)+
+    ". DOM estimate — Expand: <b>"+fmt(result.expand.dom.mean)+
+    "</b> ms/op; Collapse: <b>"+fmt(result.collapse.dom.mean)+
+    "</b> ms/op. "+result.expand.state.count+" expands + "+
+    result.collapse.state.count+" collapses. No scrolling / frame waits included.");
+}
+window.DownloadCollapseBenchmark = function () {
+  if (!window.CollapseBenchmarkResult) return;
+  const blob = new Blob([JSON.stringify(window.CollapseBenchmarkResult,null,2)],
+    {type:"application/json"});
+  const url=URL.createObjectURL(blob), a=document.createElement("a");
+  a.href=url; a.download="collapse-benchmark.json"; a.click();
+  setTimeout(() => URL.revokeObjectURL(url),10000);
+};
+
+/* Observe first, execute once, remember completion timestamps. Afterwards
+ * require two unchanged rendering intervals to separate the next operation.
+ * Never use the end of the confirmation interval as the measured endpoint.
+ * MutationObserver timestamps are delivery times, not exact mutation times.
+ */
+function observeOperation(root, action, validate, isRevo) {
+  return new Promise((resolve,reject) => {
+    let done=false, stopped=false, frame=0, revision=0, previous=-1, quiet=0;
+    let started=0, stateEnd=0, activity=0, mutations=0, renderEvents=0;
+    const pending=new Set(), registrations=[];
+    let observer, timer;
+    function touch() { revision++; activity=performance.now(); }
+    function fail(error) {
+      if(stopped) return;
+      cleanup(); reject(error instanceof Error ? error : new Error(String(error)));
+    }
+    function cleanup() {
+      stopped=true; cancelAnimationFrame(frame); clearTimeout(timer);
+      if(observer) observer.disconnect();
+      registrations.forEach(([event,fn]) => root.removeEventListener(event,fn,true));
+      document.removeEventListener("visibilitychange",visibility);
+    }
+    function visibility() {
+      if(document.visibilityState!=="visible")
+        fail(new Error("The tab was hidden. This benchmark run was discarded."));
+    }
+    function section(event) {
+      return event.composedPath().find(n => n && n.localName==="revogr-data");
+    }
+    function listen(event,fn) {
+      root.addEventListener(event,fn,true); registrations.push([event,fn]);
+    }
+    function viewportReady() {
+      if(!isRevo) return true;
+      let active=0;
+      for(const s of root.querySelectorAll("revogr-data")) {
+        if((s.type || s.getAttribute("type"))!=="rgRow") continue;
+        if((s.colType || s.getAttribute("col-type"))==="rowHeaders") continue;
+        const cols=s.viewportCol && s.viewportCol.get("items");
+        if(!cols || !cols.length) continue;
+        active++;
+        const items=s.dataStore && s.dataStore.get("items");
+        const rows=s.viewportRow && s.viewportRow.get("items");
+        if(!items || !rows || (items.length && !rows.length)) return false;
+        const count=s.querySelectorAll(".rgRow").length;
+        if(count<rows.length || (!items.length && (rows.length || count))) return false;
+      }
+      return active>0;
+    }
+    function poll() {
+      if(stopped) return;
+      try {
+        assertVisible(); validate();
+        const records=observer.takeRecords();
+        if(records.length) { mutations+=records.length; touch(); }
+        for(const s of pending) if(!s.isConnected) pending.delete(s);
+        if(!done || pending.size || !viewportReady()) { quiet=0; previous=-1; }
+        else if(previous!==revision) { previous=revision; quiet=0; }
+        else if(++quiet>=2) {
+          const domEnd=Math.max(stateEnd,activity);
+          const sample={
+            stateMs:stateEnd-started, domMs:domEnd-started,
+            confirmationMs:performance.now()-domEnd,
+            mutations,renderEvents
+          };
+          cleanup(); resolve(sample); return;
+        }
+        frame=requestAnimationFrame(poll);
+      } catch(error) { fail(error); }
+    }
+    try {
+      assertVisible(); validate();
+      observer=new MutationObserver(records => {
+        if(stopped) return;
+        mutations+=records.length; touch();
+      });
+      observer.observe(root,{subtree:true,childList:true,attributes:true,characterData:true});
+      if(isRevo) {
+        listen("beforedatarender",event => {
+          const s=section(event); if(s) { pending.add(s); touch(); }
+        });
+        listen("afterrender",event => {
+          const s=section(event);
+          if(s) { pending.delete(s); renderEvents++; touch(); }
+        });
+        ["aftertrimmed","contentsizechanged"].forEach(event => listen(event,touch));
+      }
+      document.addEventListener("visibilitychange",visibility);
+      timer=setTimeout(() => fail(new Error("No stable completed viewport within 60 seconds.")),TIMEOUT);
+      // Set up instrumentation and timeout outside the measured interval.
+      started=performance.now();
+      const result=action();
+      function committed() {
+        if(stopped) return;
+        stateEnd=performance.now(); done=true; revision++;
+      }
+      if(result && typeof result.then==="function") result.then(committed,fail);
+      else committed();
+      frame=requestAnimationFrame(poll);
+    } catch(error) { fail(error); }
+  });
+}
+function controlsLock(root) {
+  const buttons=Array.from(document.querySelectorAll(".Toolbar button"))
+    .map(b => [b,b.disabled]);
+  const inert=root.inert;
+  buttons.forEach(([b]) => b.disabled=true); root.inert=true;
+  return () => { root.inert=inert; buttons.forEach(([b,d]) => b.disabled=d); };
+}
+
+window.Collapse = async function Collapse(cols) {
+  if(cols==1 || CurrentAction==7)return PivotCollapse(false,cols==1);
+  if(dataBusy || collapseBusy || exportBusy || printableBusy || printableState || loadBusy) return;
+  if(!Grid) return info("The grid is not loaded yet!");
+  if(CurrentAction!==3) return info("The grid is not grouped!");
+  if(totalsSuspended || (scrollPos!=null && scrollPos<=scrollCount) ||
+     (collapsePos!=null && collapsePos<collapseCount))
+    return info("Wait for the current grid operation to finish.");
+
+  const grid=Grid, token=CreateToken, name=PlainName;
+  const oldTotals=totalsSuspended;
+  let unlock=() => {}, store;
+  const samples=[], opened=[];
+  function check() {
+    if(Grid!==grid || CreateToken!==token || !grid.isConnected)
+      throw new Error("The grid changed during the benchmark.");
+  }
+  function group(row) {
+    return !!row && Object.prototype.hasOwnProperty.call(row,"__rvgr-name");
+  }
+  // The event is installed before dispatch; never poll the state once per frame.
+  function change(fn) {
+    return new Promise((resolve,reject) => {
+      let timer;
+      function clean() { clearTimeout(timer); grid.removeEventListener("aftertrimmed",onChange); }
+      function onChange() { clean(); resolve(); }
+      grid.addEventListener("aftertrimmed",onChange);
+      timer=setTimeout(() => { clean(); reject(new Error("Missing aftertrimmed event.")); },TIMEOUT);
+      try { fn(); } catch(error) { clean(); reject(error); }
+    });
+  }
+  async function settle(action) {
+    return await observeOperation(grid,action || (() => {}),check,true);
+  }
+  async function toggle(physical,expanded) {
+    check();
+    let index=store.get("items").indexOf(physical);
+    let model=store.get("source")[physical];
+    if(index<0 || !group(model) || !!model["__rvgr-expanded"]===expanded)
+      throw new Error("Unexpected group state before toggle.");
+
+    // Scroll, settle and look up the target OUTSIDE the measurement.
+    await settle(() => grid.scrollToRow(index));
+    index=store.get("items").indexOf(physical);
+    model=store.get("source")[physical];
+    if(index<0) throw new Error("Target group is no longer displayed.");
+    const depth=Number(model["__rvgr-depth"])||0;
+    const before=store.get("items").length;
+    const event=new CustomEvent("groupexpandclick",{
+      detail:{model,virtualIndex:index},bubbles:true,composed:true,cancelable:true
+    });
+    const sample=await settle(() => change(() => grid.dispatchEvent(event)));
+    if(!!store.get("source")[physical]["__rvgr-expanded"]!==expanded)
+      throw new Error("The group did not change state.");
+    samples.push(Object.assign({
+      operation:expanded?"expand":"collapse", group:String(model["__rvgr-name"]),
+      depth, physicalIndex:physical, displayedBefore:before,
+      displayedAfter:store.get("items").length
+    },sample));
+  }
+  try {
+    assertVisible();
+    window.CollapseBenchmarkResult=null;
+    collapseBusy=true; unlock=controlsLock(grid);
+    clearTimeout(totalsTimer); totalsToken++; totalsSuspended=true;
+    info("Preparing collapse / expand benchmark...");
+    await settle();
+    await settle(() => setGroupingExpanded(grid,false));
+    await Promise.all((grid.jobsBeforeRender||[]).map(job => typeof job==="function"?job():job));
+    await settle(() => grid.scrollToRow(0));
+    store=await grid.getSourceStore("rgRow");
+    for(const row of store.get("source"))
+      if(group(row) && row["__rvgr-expanded"])
+        throw new Error("Initial collapse did not close all groups.");
+
+    let cursor=0;
+    while(opened.length<collapseRowLimit) {
+      check();
+      const items=store.get("items"), source=store.get("source");
+      while(cursor<items.length && !group(source[items[cursor]])) cursor++;
+      if(cursor>=items.length) break;
+      const physical=items[cursor];
+      await toggle(physical,true); opened.push(physical);
+      cursor=store.get("items").indexOf(physical)+1;
+    }
+    for(let i=opened.length-1;i>=0;i--) await toggle(opened[i],false);
+    if(!samples.length) return info("No expandable groups.");
+    report("RevoGrid",name,samples);
+  } catch(error) {
+    console.error("Collapse benchmark failed:",error);
+    document.getElementById("Info").textContent="Collapse benchmark failed: "+error.message;
+  } finally {
+    unlock(); collapseBusy=false;
+    if(Grid===grid) {
+      totalsSuspended=oldTotals; scheduleTotals(); updateExportButton(grid);
+    }
+  }
+};
+
+// Reuse the same observed viewport completion as individual group toggles.
+// There is no successful timeout fallback and no full source regrouping.
+window.applyGroupingState = async function applyGroupingState(expanded){
+  const grid=Grid, token=CreateToken;
+  function check(){
+    if(Grid!==grid || CreateToken!==token || !grid.isConnected)
+      throw new Error("The grid changed during the grouping operation.");
+  }
+  return observeOperation(grid,()=>setGroupingExpanded(grid,expanded),check,true);
+};
+})();
+
+// ==== Collapse all ====
+var collapseCount=10,collapsePos=null;
+async function CollapseAll(first,cols){
+   if(cols==1 || CurrentAction==7)return PivotCollapse(true,cols==1);
+   if(!first || operationBusy())return;
+   if(!Grid)return info("The grid is not loaded yet!");
+   if(CurrentAction!=3)return info("The grid is not grouped!");
+
+   var started=performance.now(), previousTotals=totalsSuspended;
+   totalsSuspended=true;
+   try {
+      for(collapsePos=0;collapsePos<collapseCount;collapsePos++){
+         await applyGroupingState(collapsePos%2==1);
+         if(collapsePos+1<collapseCount){
+            await new Promise(function(resolve){setTimeout(resolve,1);});
+            }
+         }
+      var time=Math.round(performance.now()-started);
+      info("Collapse / expand all "+Name+": <b>"+time+"</b> ms; Single collapse / expand all took <b>"+Math.round(time/collapseCount*10)/10+"</b> ms");
+      }
+   catch(error){
+      errorInfo(error);
+      }
+   finally {
+      collapsePos=null;
+      totalsSuspended=previousTotals;
+      scheduleTotals();
+      }
+}
+// ==== Memory info ====
+async function Memory(){
+   if(!window.crossOriginIsolated) return info("Detailed memory measurement requires a cross-origin isolated HTTP(S) page; it is unavailable in file:// mode.");
+   if(!performance.measureUserAgentSpecificMemory) return info("measureUserAgentSpecificMemory is not available!");
+   info("Measuring memory ...");
+   var mem=await performance.measureUserAgentSpecificMemory(),out="";
+   if(!mem.bytes) return info("No bytes available in the measureUserAgentSpecificMemory!");
+   out+="Total memory for "+(Name||"empty")+": <b>"+Math.round(mem.bytes/1e6)+"</b> MB";
+   var arr=mem.breakdown;
+   if(arr) for(var i=0;i<arr.length;i++) if(arr[i].bytes) out+="; "+arr[i].types.join(",")+(arr[i].bytes>=1e7?": <b>"+Math.round(arr[i].bytes/1e6)+"</b> MB":": "+Math.round(arr[i].bytes/1e3)+" kB");
+   info(out);
+}
+   </script>
+</body>
+</html>

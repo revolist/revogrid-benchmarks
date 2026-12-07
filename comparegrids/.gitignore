@@ -1,0 +1,20 @@
+node_modules/
+
+# Downloaded original benchmark inputs
+fixture/grids_test.css
+fixture/grids/accounts.js
+fixture/grids/data/
+*.part
+
+# Generated browser products and build receipts
+fixture/grids/revogrid.js
+fixture/grids/revogrid.css
+fixture/grids/revogrid.js.LEGAL.txt
+fixture/grids/revogrid.build-info.json
+fixture/grids/revogrid.metafile.json
+fixture/grids/assets/
+fixture/grids/products/
+fixture/grids/comparegrids-outputs.js
+fixture/grids/comparegrids-outputs.js.LEGAL.txt
+fixture/grids/comparegrids-pdf.worker.mjs
+__pycache__/
