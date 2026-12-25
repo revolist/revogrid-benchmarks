@@ -1,5 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import ts from 'typescript';
 import { parseOptions, buildPlan, percentile, summarize } from './methodology.mjs';
 
 test('validates explicit workload options and rejects malformed/duplicate rows', () => {
@@ -32,4 +35,22 @@ test('summary excludes warmups, makes failure/missing repeat explicit, and prese
   assert.equal(summary[0].metrics.usedJSHeapBytes, null);
   assert.deepEqual(summary[1], {rows:1000,id:'ht',status:'incomplete',completed:1,expected:2});
   assert.equal(summarize(cases.filter(x => x.id!=='rv'), options)[2].status, 'incomplete');
+});
+
+// Execute the actual worker source, not a second implementation of its generator.
+test('worker yields identical distinct deterministic data in native row shapes', () => {
+  const source = readFileSync(new URL('../src/columnGenerator.worker.ts', import.meta.url), 'utf8');
+  const code = ts.transpile(source);
+  for (const isRowArray of [false, true]) {
+    let data;
+    const self = { postMessage: rows => { data = rows; } };
+    runInNewContext(code, { self });
+    self.onmessage({ data: { rowsNumber: 37, colsNumber: 13, isRowArray } });
+    assert.equal(data.length, 37);
+    for (let row = 0; row < 37; row++) {
+      assert.equal(Array.isArray(data[row]), isRowArray);
+      assert.equal(Object.keys(data[row]).length, 13);
+      for (let col = 0; col < 13; col++) assert.equal(data[row][col], row * 13 + col + 1);
+    }
+  }
 });

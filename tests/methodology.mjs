@@ -65,3 +65,17 @@ export function summarize(cases, options) {
     return { rows, id, status: 'ok', completed: passed.length, metrics };
   }));
 }
+
+// Playwright serializes this self-contained function into every isolated context.
+export function installVisibilityOracle() {
+  globalThis.benchmarkVisibleValues = (selector, viewport) => {
+    const bounds = viewport?.getBoundingClientRect() ?? { top: 0, left: 0, bottom: innerHeight, right: innerWidth };
+    return [...document.querySelectorAll(selector)].filter(element => {
+      const rect = element.getBoundingClientRect();
+      return element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) &&
+        rect.width > 0 && rect.height > 0 &&
+        rect.bottom > Math.max(0, bounds.top) && rect.top < Math.min(innerHeight, bounds.bottom) &&
+        rect.right > Math.max(0, bounds.left) && rect.left < Math.min(innerWidth, bounds.right);
+    }).map(element => element.textContent.trim());
+  };
+}

@@ -4,7 +4,7 @@ This repository includes the historical Vue rendering/scrolling comparison and a
 
 ## Historical rendering and scrolling comparison
 
-The root project intentionally retains its original dependency lock: RevoGrid Core/Vue wrapper **4.10.30**, AG Grid Community/Vue **32.3.3**, Handsontable/Vue **14.6.1**. This is a reproducible historical comparison, not a ranking of current releases, and results from different versions or methodologies must not be conflated. The Handsontable fixture uses that historical release's non-commercial/evaluation configuration.
+The root project intentionally retains its original dependency lock: RevoGrid Core/Vue wrapper **4.10.30**, AG Grid Community/Vue **32.3.3**, Handsontable/Vue **14.6.1**. This is a reproducible historical comparison, not a ranking of current releases, and results from different versions or methodologies must not be conflated. The Handsontable fixture uses that historical release's non-commercial/evaluation configuration. The installed Handsontable 14.6.1 license explicitly restricts competitive software development. Review the applicable license and obtain any necessary authorization before using this benchmark for commercial competitive development or publishing comparative performance claims.
 
 Use Node 24 (the runner records the actual version), npm and Chromium. Run from the repository root:
 
@@ -12,6 +12,7 @@ Use Node 24 (the runner records the actual version), npm and Chromium. Run from 
 npm ci
 npx playwright install chromium
 npm run test:methodology
+npm run test:browser-oracles
 npm test -- --output benchmark-report.json
 ```
 
@@ -27,7 +28,7 @@ Optional `--timeout-ms` bounds navigation/readiness/scroll checks; `--executable
 
 ### Measurement contract v2
 
-- All grids use distinct identical integer cells (`row * columns + column + 1`), generated in a worker; native object/array row shapes differ by adapter. The browser checks the received row count/last value, first three visible first-column values and realistic scroll extent before accepting results.
+- All grids use distinct identical integer cells (`row * columns + column + 1`), generated in a worker; native object/array row shapes differ by adapter. The browser checks the received row count/last value, first three visible first-column values (inside the scroll viewport; layout-preserving hidden/transparent cells are excluded) and realistic scroll extent before accepting results.
 - Equal outer grid size (600px), 23px row height and 100px column width; each library retains its own header and viewport overhead (actual viewport height is recorded). The runner fixes light color scheme, 1280×900 viewport, device scale factor 1; each case uses a fresh browser context closed before the next and repeat order rotates. Warm-ups excluded from summaries.
 - `firstVisibleCellMs`: browser navigation time origin to observed correct visible cells. This includes route load, initialization, worker and cell rendering, **not** an isolated renderer timing or a visual paint timestamp. `dataReadyMs` is navigation time through worker transfer completion.
 - Scroll drives a fixed-distance timed trajectory through each native scroll element. `scrollRafHz` measures requestAnimationFrame callback throughput, not compositor/frame-presentation FPS; `scrollP95FrameMs` is the frame callback interval p95. Timed travel and distinct positions must show sustained movement; the final position and changed expected virtual row must settle after a uniform final target request, recorded separately from timed frames. An absent scroller, short extent, stalled motion, wrong visible row or browser error fails the case rather than returning 0 FPS or a successful timing.

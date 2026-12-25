@@ -10,7 +10,8 @@
     "build-only": "vite build",
     "type-check": "vue-tsc --build --force",
     "test": "npm run build && node ./tests/performance.mjs",
-    "test:methodology": "node --test ./tests/methodology.test.mjs"
+    "test:methodology": "node --test ./tests/methodology.test.mjs",
+    "test:browser-oracles": "node --test ./tests/browser-oracles.test.mjs"
   },
   "dependencies": {
     "@handsontable/vue3": "^14.6.1",

@@ -4,7 +4,7 @@ import { readFile, writeFile, readdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { cpus, totalmem, platform, release, arch } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
-import { parseOptions, buildPlan, percentile, summarize } from './methodology.mjs';
+import { parseOptions, buildPlan, percentile, summarize, installVisibilityOracle } from './methodology.mjs';
 
 const options = parseOptions(process.argv.slice(2));
 const baseUrl = `http://127.0.0.1:${options.port}`;
@@ -63,6 +63,7 @@ async function measureCase(browser, entry) {
       window.rowsNumber = rows;
       window.colsNumber = columns;
     }, { rows: entry.rows, columns: options.columns });
+    await context.addInitScript(installVisibilityOracle);
     const page = await context.newPage();
     page.on('pageerror', error => errors.push(error.message));
     page.on('console', message => {
@@ -71,17 +72,16 @@ async function measureCase(browser, entry) {
     });
     page.setDefaultTimeout(options.timeoutMs);
     await page.goto(new URL('/' + entry.id, baseUrl).href, { waitUntil: 'commit', timeout: options.timeoutMs });
-    const ready = await page.waitForFunction(({ cell, rows, columns }) => {
-      const first = [...document.querySelectorAll(cell)].filter(element => {
-        const rect = element.getBoundingClientRect();
-        return rect.height > 0 && rect.width > 0 && rect.bottom > 0 && rect.right > 0 && rect.top < innerHeight;
-      }).slice(0, 3).map(element => element.textContent.trim());
+    const ready = await page.waitForFunction(({ scroller, cell, rows, columns }) => {
+      const viewport = document.querySelector(scroller);
+      if (!viewport) return false;
+      const first = globalThis.benchmarkVisibleValues(cell, viewport).slice(0, 3);
       // The exact same distinct row values across all adapters are a prerequisite to timing.
       if (first.length < 3 || first.some((value, i) => value !== String(i * columns + 1))) return false;
       const data = performance.getEntriesByName('benchmark-data-ready').at(-1);
       if (!data || data.detail?.rows !== rows || data.detail?.last !== rows * columns) return false;
       return { firstVisibleCellMs: performance.now(), dataReadyMs: data.startTime, first };
-    }, { cell: entry.cell, rows: entry.rows, columns: options.columns });
+    }, { scroller: entry.scroller, cell: entry.cell, rows: entry.rows, columns: options.columns });
     const initial = await ready.jsonValue();
     const timeout = new AbortController();
     const scroll = await Promise.race([page.evaluate(async ({ scroller, cell, rows, columns, durationMs, distancePx }) => {
@@ -91,13 +91,7 @@ async function measureCase(browser, entry) {
       if (Math.abs(viewport.scrollHeight - rows * 23) > 100) throw new Error(`Scroll extent disagrees with ${rows} rows at 23px: ${viewport.scrollHeight}px`);
       if (max < distancePx) throw new Error(`Cannot sustain requested scroll distance: ${max} < ${distancePx}`);
       viewport.scrollTop = 0;
-      const visibleValues = () => {
-        const bounds = viewport.getBoundingClientRect();
-        return [...document.querySelectorAll(cell)].filter(element => {
-          const rect = element.getBoundingClientRect();
-          return rect.width > 0 && rect.height > 0 && rect.bottom > bounds.top && rect.top < bounds.bottom;
-        }).map(element => element.textContent.trim());
-      };
+      const visibleValues = () => globalThis.benchmarkVisibleValues(cell, viewport);
       const startValues = visibleValues();
       const deltas = [];
       const positions = new Set([0]);
@@ -179,6 +173,5 @@ try {
   console.log(json);
   if (report.cases.some(item => item.status !== 'ok') || report.summary.some(item => item.status !== 'ok')) process.exitCode = 1;
 } finally {
-  await browser?.close();
-  server?.kill();
+  try { await browser?.close(); } finally { server?.kill(); }
 }
