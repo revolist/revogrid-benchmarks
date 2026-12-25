@@ -3,6 +3,7 @@
     <ag-grid-vue
       :rowData="rowData"
       :rowHeight="23"
+      :headerHeight="23"
       :columnDefs="columnDefs"
       style="width: 100%; height: 600px"
     ></ag-grid-vue>
@@ -18,7 +19,6 @@ const { colsNumber, rowsNumber } = defineProps<{
   colsNumber: number;
   rowsNumber: number;
 }>();
-const emits = defineEmits(["fps"]);
 const columnDefs = ref<any[]>([]);
 const rowData = ref<any[]>([]);
 onMounted(async () => {
@@ -33,10 +33,5 @@ onMounted(async () => {
     });
   }
   columnDefs.value = newColumnsDefs;
-  setTimeout(() => {
-    document
-      .querySelector(".ag-body-viewport")
-      ?.addEventListener("scroll", () => emits("fps"));
-  }, 1000);
 });
 </script>

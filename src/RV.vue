@@ -20,7 +20,6 @@ const { colsNumber, rowsNumber } = defineProps<{
   colsNumber: number;
   rowsNumber: number;
 }>();
-const emits = defineEmits(["fps"]);
 const columns = ref<any[]>([]);
 const rowData = ref<any[]>([]);
 const isDarkMode =
@@ -36,10 +35,5 @@ onMounted(async () => {
     });
   }
   columns.value = newColumns;
-  setTimeout(() => {
-    document
-      .querySelector("revo-grid revogr-viewport-scroll.rgCol .vertical-inner")
-      ?.addEventListener("scroll", () => emits("fps"));
-  }, 1000);
 });
 </script>

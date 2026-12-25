@@ -4,3 +4,5 @@ declare global {
         rowsNumber?: number;
     }
 }
+
+export {};

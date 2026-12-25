@@ -12,7 +12,7 @@
 import { HotTable } from "@handsontable/vue3";
 import { registerAllModules } from "handsontable/registry";
 import "handsontable/dist/handsontable.full.css";
-import { fetchData } from "./api";
+import { fetchData, generateHeader } from "./api";
 import { onMounted, ref } from "vue";
 registerAllModules();
 const settings = ref<any | null>(null);
@@ -21,19 +21,16 @@ const { colsNumber, rowsNumber } = defineProps<{
   colsNumber: number;
   rowsNumber: number;
 }>();
-const emits = defineEmits(["fps"]);
 onMounted(async () => {
   const rowData = await fetchData(rowsNumber, colsNumber, true); // Transform data into Handsontable's array format
 
   settings.value = {
     data: rowData,
-    colWidths: "100px",
+    colWidths: 100,
+    rowHeights: 23,
+    colHeaders: Array.from({ length: colsNumber }, (_, i) => generateHeader(i)),
+    columnHeaderHeight: 23,
     height: "600px",
   };
-  setTimeout(() => {
-    document
-      .querySelector(".ht_master.handsontable > .wtHolder")
-      ?.addEventListener("scroll", () => emits("fps"));
-  }, 1000);
 });
 </script>
