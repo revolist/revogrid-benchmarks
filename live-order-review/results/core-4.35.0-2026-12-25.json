@@ -1,0 +1,251 @@
+{
+  "node": "v24.24.0",
+  "platform": "linux x64",
+  "cpu": "AMD EPYC 9V74 80-Core Processor",
+  "core": "4.35.0",
+  "vite": "8.2.4",
+  "playwright": "1.62.1",
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "samplesPerWorkload": 7,
+  "warmupsPerWorkload": 2,
+  "workloads": [
+    {
+      "count": 10000,
+      "observations": [
+        {
+          "revision": 1,
+          "rowIndex": 1575,
+          "detail": false,
+          "elapsedMs": 100.4000000001397,
+          "restoreMs": null,
+          "view": "retained",
+          "visibleRows": 2500,
+          "verifiedCells": 300,
+          "initialVerifiedCells": 300,
+          "warmup": true
+        },
+        {
+          "revision": 2,
+          "rowIndex": 2498,
+          "detail": true,
+          "elapsedMs": 100.10000000009313,
+          "restoreMs": null,
+          "view": "retained",
+          "visibleRows": 2500,
+          "verifiedCells": 288,
+          "initialVerifiedCells": 288,
+          "warmup": true
+        },
+        {
+          "revision": 3,
+          "rowIndex": 0,
+          "detail": false,
+          "elapsedMs": 96,
+          "restoreMs": null,
+          "view": "at-origin",
+          "visibleRows": 2500,
+          "verifiedCells": 300,
+          "initialVerifiedCells": 300,
+          "warmup": false
+        },
+        {
+          "revision": 4,
+          "rowIndex": 1575,
+          "detail": true,
+          "elapsedMs": 83.39999999990687,
+          "restoreMs": null,
+          "view": "retained",
+          "visibleRows": 2500,
+          "verifiedCells": 300,
+          "initialVerifiedCells": 300,
+          "warmup": false
+        },
+        {
+          "revision": 5,
+          "rowIndex": 2498,
+          "detail": false,
+          "elapsedMs": 83.60000000009313,
+          "restoreMs": null,
+          "view": "retained",
+          "visibleRows": 2500,
+          "verifiedCells": 288,
+          "initialVerifiedCells": 288,
+          "warmup": false
+        },
+        {
+          "revision": 6,
+          "rowIndex": 0,
+          "detail": true,
+          "elapsedMs": 89.30000000004657,
+          "restoreMs": null,
+          "view": "at-origin",
+          "visibleRows": 2500,
+          "verifiedCells": 300,
+          "initialVerifiedCells": 300,
+          "warmup": false
+        },
+        {
+          "revision": 7,
+          "rowIndex": 1575,
+          "detail": false,
+          "elapsedMs": 99.30000000004657,
+          "restoreMs": null,
+          "view": "retained",
+          "visibleRows": 2500,
+          "verifiedCells": 300,
+          "initialVerifiedCells": 300,
+          "warmup": false
+        },
+        {
+          "revision": 8,
+          "rowIndex": 2498,
+          "detail": true,
+          "elapsedMs": 100.5,
+          "restoreMs": null,
+          "view": "retained",
+          "visibleRows": 2500,
+          "verifiedCells": 288,
+          "initialVerifiedCells": 288,
+          "warmup": false
+        },
+        {
+          "revision": 9,
+          "rowIndex": 0,
+          "detail": false,
+          "elapsedMs": 94.10000000009313,
+          "restoreMs": null,
+          "view": "at-origin",
+          "visibleRows": 2500,
+          "verifiedCells": 300,
+          "initialVerifiedCells": 300,
+          "warmup": false
+        }
+      ],
+      "medianMs": 94.10000000009313,
+      "p95Ms": 100.5,
+      "maxDomCells": 300,
+      "viewportResets": 0
+    },
+    {
+      "count": 100000,
+      "observations": [
+        {
+          "revision": 1,
+          "rowIndex": 15750,
+          "detail": false,
+          "elapsedMs": 106.60000000009313,
+          "restoreMs": 66.0999999998603,
+          "view": "reset-to-origin",
+          "visibleRows": 25000,
+          "verifiedCells": 300,
+          "initialVerifiedCells": 300,
+          "warmup": true
+        },
+        {
+          "revision": 2,
+          "rowIndex": 24998,
+          "detail": true,
+          "elapsedMs": 100.70000000018626,
+          "restoreMs": 66.0999999998603,
+          "view": "reset-to-origin",
+          "visibleRows": 25000,
+          "verifiedCells": 288,
+          "initialVerifiedCells": 300,
+          "warmup": true
+        },
+        {
+          "revision": 3,
+          "rowIndex": 0,
+          "detail": false,
+          "elapsedMs": 93.4000000001397,
+          "restoreMs": null,
+          "view": "at-origin",
+          "visibleRows": 25000,
+          "verifiedCells": 300,
+          "initialVerifiedCells": 300,
+          "warmup": false
+        },
+        {
+          "revision": 4,
+          "rowIndex": 15750,
+          "detail": true,
+          "elapsedMs": 100.19999999995343,
+          "restoreMs": 66.10000000009313,
+          "view": "reset-to-origin",
+          "visibleRows": 25000,
+          "verifiedCells": 300,
+          "initialVerifiedCells": 300,
+          "warmup": false
+        },
+        {
+          "revision": 5,
+          "rowIndex": 24998,
+          "detail": false,
+          "elapsedMs": 103.39999999990687,
+          "restoreMs": 62.89999999990687,
+          "view": "reset-to-origin",
+          "visibleRows": 25000,
+          "verifiedCells": 288,
+          "initialVerifiedCells": 300,
+          "warmup": false
+        },
+        {
+          "revision": 6,
+          "rowIndex": 0,
+          "detail": true,
+          "elapsedMs": 100.5,
+          "restoreMs": null,
+          "view": "at-origin",
+          "visibleRows": 25000,
+          "verifiedCells": 300,
+          "initialVerifiedCells": 300,
+          "warmup": false
+        },
+        {
+          "revision": 7,
+          "rowIndex": 15750,
+          "detail": false,
+          "elapsedMs": 94.80000000004657,
+          "restoreMs": 66.4000000001397,
+          "view": "reset-to-origin",
+          "visibleRows": 25000,
+          "verifiedCells": 300,
+          "initialVerifiedCells": 300,
+          "warmup": false
+        },
+        {
+          "revision": 8,
+          "rowIndex": 24998,
+          "detail": true,
+          "elapsedMs": 99.10000000009313,
+          "restoreMs": 66,
+          "view": "reset-to-origin",
+          "visibleRows": 25000,
+          "verifiedCells": 288,
+          "initialVerifiedCells": 300,
+          "warmup": false
+        },
+        {
+          "revision": 9,
+          "rowIndex": 0,
+          "detail": false,
+          "elapsedMs": 94.5999999998603,
+          "restoreMs": null,
+          "view": "at-origin",
+          "visibleRows": 25000,
+          "verifiedCells": 300,
+          "initialVerifiedCells": 300,
+          "warmup": false
+        }
+      ],
+      "medianMs": 99.10000000009313,
+      "p95Ms": 103.39999999990687,
+      "maxDomCells": 300,
+      "viewportResets": 6
+    }
+  ],
+  "chromium": "158.0.8127.0"
+}
