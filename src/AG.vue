@@ -1,6 +1,7 @@
 <template>
   <div class="page" v-if="rowData.length > 0">
     <ag-grid-vue
+      class="ag-theme-quartz"
       :rowData="rowData"
       :rowHeight="23"
       :headerHeight="23"
@@ -13,6 +14,7 @@
 <script setup lang="ts">
 import { ref, onMounted } from "vue";
 import "ag-grid-community/styles/ag-grid.css";
+import "ag-grid-community/styles/ag-theme-quartz.css";
 import { AgGridVue } from "ag-grid-vue3";
 import { fetchData, generateHeader } from "./api";
 const { colsNumber, rowsNumber } = defineProps<{
