@@ -1,0 +1,613 @@
+{
+  "node": "v24.24.0",
+  "platform": "linux x64",
+  "cpu": "AMD EPYC 9V74 80-Core Processor",
+  "core": "4.35.0",
+  "vite": "8.2.4",
+  "playwright": "1.62.1",
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "samplesPerWorkload": 7,
+  "warmupsPerWorkload": 2,
+  "workloads": [
+    {
+      "count": 10000,
+      "observations": [
+        {
+          "revision": 1,
+          "rowIndex": 1575,
+          "detail": false,
+          "elapsedMs": 85.6999999997206,
+          "restoreMs": null,
+          "readyMs": 85.6999999997206,
+          "view": "retained",
+          "preScroll": [
+            0,
+            37800,
+            37800
+          ],
+          "initialScroll": [
+            0,
+            37800,
+            37800
+          ],
+          "initialVisibleCells": [
+            22,
+            176
+          ],
+          "finalScroll": [
+            0,
+            37800,
+            37800
+          ],
+          "visibleRows": 2500,
+          "verifiedCells": 300,
+          "initialVerifiedCells": 300,
+          "warmup": true
+        },
+        {
+          "revision": 2,
+          "rowIndex": 2498,
+          "detail": true,
+          "elapsedMs": 88.89999999990687,
+          "restoreMs": null,
+          "readyMs": 88.89999999990687,
+          "view": "retained",
+          "preScroll": [
+            750,
+            59490,
+            59490
+          ],
+          "initialScroll": [
+            750,
+            59490,
+            59490
+          ],
+          "initialVisibleCells": [
+            22,
+            176
+          ],
+          "finalScroll": [
+            750,
+            59490,
+            59490
+          ],
+          "visibleRows": 2500,
+          "verifiedCells": 288,
+          "initialVerifiedCells": 288,
+          "warmup": true
+        },
+        {
+          "revision": 3,
+          "rowIndex": 0,
+          "detail": false,
+          "elapsedMs": 88.6999999997206,
+          "restoreMs": null,
+          "readyMs": 88.6999999997206,
+          "view": "at-origin",
+          "preScroll": [
+            0,
+            0,
+            0
+          ],
+          "initialScroll": [
+            0,
+            0,
+            0
+          ],
+          "initialVisibleCells": [
+            22,
+            176
+          ],
+          "finalScroll": [
+            0,
+            0,
+            0
+          ],
+          "visibleRows": 2500,
+          "verifiedCells": 300,
+          "initialVerifiedCells": 300,
+          "warmup": false
+        },
+        {
+          "revision": 4,
+          "rowIndex": 1575,
+          "detail": true,
+          "elapsedMs": 96.70000000018626,
+          "restoreMs": null,
+          "readyMs": 96.70000000018626,
+          "view": "retained",
+          "preScroll": [
+            750,
+            37800,
+            37800
+          ],
+          "initialScroll": [
+            750,
+            37800,
+            37800
+          ],
+          "initialVisibleCells": [
+            22,
+            176
+          ],
+          "finalScroll": [
+            750,
+            37800,
+            37800
+          ],
+          "visibleRows": 2500,
+          "verifiedCells": 300,
+          "initialVerifiedCells": 300,
+          "warmup": false
+        },
+        {
+          "revision": 5,
+          "rowIndex": 2498,
+          "detail": false,
+          "elapsedMs": 96.79999999981374,
+          "restoreMs": null,
+          "readyMs": 96.79999999981374,
+          "view": "retained",
+          "preScroll": [
+            0,
+            59490,
+            59490
+          ],
+          "initialScroll": [
+            0,
+            59490,
+            59490
+          ],
+          "initialVisibleCells": [
+            22,
+            176
+          ],
+          "finalScroll": [
+            0,
+            59490,
+            59490
+          ],
+          "visibleRows": 2500,
+          "verifiedCells": 288,
+          "initialVerifiedCells": 288,
+          "warmup": false
+        },
+        {
+          "revision": 6,
+          "rowIndex": 0,
+          "detail": true,
+          "elapsedMs": 84.10000000009313,
+          "restoreMs": null,
+          "readyMs": 84.10000000009313,
+          "view": "at-origin",
+          "preScroll": [
+            750,
+            0,
+            0
+          ],
+          "initialScroll": [
+            750,
+            0,
+            0
+          ],
+          "initialVisibleCells": [
+            22,
+            176
+          ],
+          "finalScroll": [
+            750,
+            0,
+            0
+          ],
+          "visibleRows": 2500,
+          "verifiedCells": 300,
+          "initialVerifiedCells": 300,
+          "warmup": false
+        },
+        {
+          "revision": 7,
+          "rowIndex": 1575,
+          "detail": false,
+          "elapsedMs": 91.60000000009313,
+          "restoreMs": null,
+          "readyMs": 91.60000000009313,
+          "view": "retained",
+          "preScroll": [
+            0,
+            37800,
+            37800
+          ],
+          "initialScroll": [
+            0,
+            37800,
+            37800
+          ],
+          "initialVisibleCells": [
+            22,
+            176
+          ],
+          "finalScroll": [
+            0,
+            37800,
+            37800
+          ],
+          "visibleRows": 2500,
+          "verifiedCells": 300,
+          "initialVerifiedCells": 300,
+          "warmup": false
+        },
+        {
+          "revision": 8,
+          "rowIndex": 2498,
+          "detail": true,
+          "elapsedMs": 97,
+          "restoreMs": null,
+          "readyMs": 97,
+          "view": "retained",
+          "preScroll": [
+            750,
+            59490,
+            59490
+          ],
+          "initialScroll": [
+            750,
+            59490,
+            59490
+          ],
+          "initialVisibleCells": [
+            22,
+            176
+          ],
+          "finalScroll": [
+            750,
+            59490,
+            59490
+          ],
+          "visibleRows": 2500,
+          "verifiedCells": 288,
+          "initialVerifiedCells": 288,
+          "warmup": false
+        },
+        {
+          "revision": 9,
+          "rowIndex": 0,
+          "detail": false,
+          "elapsedMs": 149.09999999962747,
+          "restoreMs": null,
+          "readyMs": 149.09999999962747,
+          "view": "at-origin",
+          "preScroll": [
+            0,
+            0,
+            0
+          ],
+          "initialScroll": [
+            0,
+            0,
+            0
+          ],
+          "initialVisibleCells": [
+            22,
+            176
+          ],
+          "finalScroll": [
+            0,
+            0,
+            0
+          ],
+          "visibleRows": 2500,
+          "verifiedCells": 300,
+          "initialVerifiedCells": 300,
+          "warmup": false
+        }
+      ],
+      "medianReadyMs": 96.70000000018626,
+      "p95ReadyMs": 149.09999999962747,
+      "maxDomCells": 300,
+      "viewportResets": 0,
+      "clippedOriginProjections": 0
+    },
+    {
+      "count": 100000,
+      "observations": [
+        {
+          "revision": 1,
+          "rowIndex": 15750,
+          "detail": false,
+          "elapsedMs": 114.59999999962747,
+          "restoreMs": 55.299999999813735,
+          "readyMs": 181.29999999981374,
+          "view": "clipped-origin",
+          "preScroll": [
+            0,
+            378000,
+            378000
+          ],
+          "initialScroll": [
+            0,
+            378000,
+            378000
+          ],
+          "initialVisibleCells": [
+            0,
+            0
+          ],
+          "finalScroll": [
+            0,
+            378000,
+            378000
+          ],
+          "visibleRows": 25000,
+          "verifiedCells": 300,
+          "initialVerifiedCells": 300,
+          "warmup": true
+        },
+        {
+          "revision": 2,
+          "rowIndex": 24998,
+          "detail": true,
+          "elapsedMs": 97.90000000037253,
+          "restoreMs": 52.5,
+          "readyMs": 164.40000000037253,
+          "view": "clipped-origin",
+          "preScroll": [
+            750,
+            599490,
+            599490
+          ],
+          "initialScroll": [
+            750,
+            599490,
+            599490
+          ],
+          "initialVisibleCells": [
+            0,
+            0
+          ],
+          "finalScroll": [
+            750,
+            599490,
+            599490
+          ],
+          "visibleRows": 25000,
+          "verifiedCells": 288,
+          "initialVerifiedCells": 300,
+          "warmup": true
+        },
+        {
+          "revision": 3,
+          "rowIndex": 0,
+          "detail": false,
+          "elapsedMs": 99.5,
+          "restoreMs": null,
+          "readyMs": 99.5,
+          "view": "at-origin",
+          "preScroll": [
+            0,
+            0,
+            0
+          ],
+          "initialScroll": [
+            0,
+            0,
+            0
+          ],
+          "initialVisibleCells": [
+            22,
+            176
+          ],
+          "finalScroll": [
+            0,
+            0,
+            0
+          ],
+          "visibleRows": 25000,
+          "verifiedCells": 300,
+          "initialVerifiedCells": 300,
+          "warmup": false
+        },
+        {
+          "revision": 4,
+          "rowIndex": 15750,
+          "detail": true,
+          "elapsedMs": 108.70000000018626,
+          "restoreMs": 57.5,
+          "readyMs": 175.10000000009313,
+          "view": "clipped-origin",
+          "preScroll": [
+            750,
+            378000,
+            378000
+          ],
+          "initialScroll": [
+            750,
+            378000,
+            378000
+          ],
+          "initialVisibleCells": [
+            0,
+            0
+          ],
+          "finalScroll": [
+            750,
+            378000,
+            378000
+          ],
+          "visibleRows": 25000,
+          "verifiedCells": 300,
+          "initialVerifiedCells": 300,
+          "warmup": false
+        },
+        {
+          "revision": 5,
+          "rowIndex": 24998,
+          "detail": false,
+          "elapsedMs": 90.20000000018626,
+          "restoreMs": 52.5,
+          "readyMs": 156.5,
+          "view": "clipped-origin",
+          "preScroll": [
+            0,
+            599490,
+            599490
+          ],
+          "initialScroll": [
+            0,
+            599490,
+            599490
+          ],
+          "initialVisibleCells": [
+            0,
+            0
+          ],
+          "finalScroll": [
+            0,
+            599490,
+            599490
+          ],
+          "visibleRows": 25000,
+          "verifiedCells": 288,
+          "initialVerifiedCells": 300,
+          "warmup": false
+        },
+        {
+          "revision": 6,
+          "rowIndex": 0,
+          "detail": true,
+          "elapsedMs": 84.20000000018626,
+          "restoreMs": null,
+          "readyMs": 84.20000000018626,
+          "view": "at-origin",
+          "preScroll": [
+            750,
+            0,
+            0
+          ],
+          "initialScroll": [
+            750,
+            0,
+            0
+          ],
+          "initialVisibleCells": [
+            22,
+            176
+          ],
+          "finalScroll": [
+            750,
+            0,
+            0
+          ],
+          "visibleRows": 25000,
+          "verifiedCells": 300,
+          "initialVerifiedCells": 300,
+          "warmup": false
+        },
+        {
+          "revision": 7,
+          "rowIndex": 15750,
+          "detail": false,
+          "elapsedMs": 94.79999999981374,
+          "restoreMs": 57.39999999990687,
+          "readyMs": 161.5,
+          "view": "clipped-origin",
+          "preScroll": [
+            0,
+            378000,
+            378000
+          ],
+          "initialScroll": [
+            0,
+            378000,
+            378000
+          ],
+          "initialVisibleCells": [
+            0,
+            0
+          ],
+          "finalScroll": [
+            0,
+            378000,
+            378000
+          ],
+          "visibleRows": 25000,
+          "verifiedCells": 300,
+          "initialVerifiedCells": 300,
+          "warmup": false
+        },
+        {
+          "revision": 8,
+          "rowIndex": 24998,
+          "detail": true,
+          "elapsedMs": 87.89999999990687,
+          "restoreMs": 57.60000000009313,
+          "readyMs": 154.70000000018626,
+          "view": "clipped-origin",
+          "preScroll": [
+            750,
+            599490,
+            599490
+          ],
+          "initialScroll": [
+            750,
+            599490,
+            599490
+          ],
+          "initialVisibleCells": [
+            0,
+            0
+          ],
+          "finalScroll": [
+            750,
+            599490,
+            599490
+          ],
+          "visibleRows": 25000,
+          "verifiedCells": 288,
+          "initialVerifiedCells": 300,
+          "warmup": false
+        },
+        {
+          "revision": 9,
+          "rowIndex": 0,
+          "detail": false,
+          "elapsedMs": 122.79999999981374,
+          "restoreMs": null,
+          "readyMs": 122.79999999981374,
+          "view": "at-origin",
+          "preScroll": [
+            0,
+            0,
+            0
+          ],
+          "initialScroll": [
+            0,
+            0,
+            0
+          ],
+          "initialVisibleCells": [
+            22,
+            176
+          ],
+          "finalScroll": [
+            0,
+            0,
+            0
+          ],
+          "visibleRows": 25000,
+          "verifiedCells": 300,
+          "initialVerifiedCells": 300,
+          "warmup": false
+        }
+      ],
+      "medianReadyMs": 154.70000000018626,
+      "p95ReadyMs": 175.10000000009313,
+      "maxDomCells": 300,
+      "viewportResets": 0,
+      "clippedOriginProjections": 6
+    }
+  ],
+  "chromium": "158.0.8127.0"
+}

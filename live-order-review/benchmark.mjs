@@ -3,6 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { build, preview } from 'vite';
 import { chromium } from 'playwright';
+import { installViewportOracle } from './viewport-oracle.mjs';
 import { platform, arch, cpus } from 'node:os';
 
 // Expected order is calculated independently of the fixture: enumerate
@@ -54,6 +55,10 @@ try {
     page.on('requestfailed', request => errors.push(`request: ${request.url()} ${request.failure()?.errorText}`));
     page.on('response', response => { if (response.status() >= 400) errors.push(`HTTP ${response.status()}: ${response.url()}`); });
     try {
+      // DOM membership is not proof of a paint: buffered rows/columns can be
+      // clipped, and hidden cells can retain the correct text. Read actual
+      // intersecting cells and native scroll coordinates in both panes.
+      await page.addInitScript(installViewportOracle);
       await page.goto(startUrl);
       await page.waitForFunction(() => window.snapshot && window.grid);
       await page.evaluate(async count => {
@@ -61,7 +66,7 @@ try {
         await window.grid.updateColumnSorting({ prop:'rank' }, 'desc', false);
       }, count);
       const initial = reference(count, 0);
-      await page.waitForFunction(id => document.querySelector('revogr-viewport-scroll.colPinStart revogr-data[type="rgRow"] [data-rgrow="0"][data-rgcol="0"]')?.textContent?.trim() === String(id), initial[0][0]);
+      await page.waitForFunction(id => window.benchPair(0,id,0,'open'), initial[0][0]);
       const observations = [];
       for (let revision=1;revision<=samples+2;revision++) {
         const expected = reference(count, revision);
@@ -80,24 +85,29 @@ try {
         const targetColumn = detail ? 13 : 0;
         const oldTarget = detail ? `${previousRow[0]}-9-r${revision-1}` : previousRow[1];
         const newTarget = detail ? `${expectedRow[0]}-9-r${revision}` : expectedRow[1];
-        await page.waitForFunction(({rowIndex,id,targetColumn,text}) => {
-          const pinned = document.querySelector(`revogr-viewport-scroll.colPinStart revogr-data[type="rgRow"] [data-rgrow="${rowIndex}"][data-rgcol="0"]`);
-          const main = document.querySelector(`revogr-viewport-scroll.rgCol revogr-data[type="rgRow"] [data-rgrow="${rowIndex}"][data-rgcol="${targetColumn}"]`);
-          return pinned?.textContent?.trim() === String(id) && main?.textContent?.trim() === text;
-        }, {rowIndex,id:previousRow[0],targetColumn,text:oldTarget});
+        await page.waitForFunction(({rowIndex,id,targetColumn,text}) => window.benchPair(rowIndex,id,targetColumn,text), {rowIndex,id:previousRow[0],targetColumn,text:oldTarget});
         const firstText = detail ? `${expected[0][0]}-9-r${revision}` : expected[0][1];
         const result = await page.evaluate(async ({count, revision,rowIndex,id,targetColumn,text,firstId,firstText}) => {
           const grid = window.grid;
           const next = window.snapshot(count,revision); // fixture generation excluded from timing
           await new Promise(requestAnimationFrame);
           const read = viewport => [...grid.querySelectorAll(`revogr-viewport-scroll.${viewport} revogr-data[type="rgRow"] .rgCell`)].map(cell=>[Number(cell.getAttribute('data-rgrow')),Number(cell.getAttribute('data-rgcol')),cell.textContent.trim()]);
-          const matches = (row, orderId, value) => {
-            const pinned = grid.querySelector(`revogr-viewport-scroll.colPinStart revogr-data[type="rgRow"] [data-rgrow="${row}"][data-rgcol="0"]`);
-            const main = grid.querySelector(`revogr-viewport-scroll.rgCol revogr-data[type="rgRow"] [data-rgrow="${row}"][data-rgcol="${targetColumn}"]`);
-            return pinned?.textContent?.trim() === String(orderId) && main?.textContent?.trim() === value;
-          };
-          const target = () => matches(rowIndex,id,text);
-          const origin = () => matches(0,firstId,firstText);
+          const preScroll = window.benchScroll();
+          const mainPane = grid.querySelector('revogr-viewport-scroll.rgCol');
+          const vertical = mainPane.querySelector('.scroll-rgRow');
+          const expectedX = targetColumn === 0 ? 0 : mainPane.scrollWidth-mainPane.clientWidth;
+          const expectedY = Math.min(rowIndex*24,vertical.scrollHeight-vertical.clientHeight);
+          if (preScroll[0] !== expectedX || preScroll[1] !== expectedY || preScroll[2] !== expectedY) {
+            throw new Error(`Pre-scroll coordinate mismatch: ${preScroll}; expected ${[expectedX,expectedY,expectedY]}`);
+          }
+          const sameScroll = expected => window.benchScroll().every((value,i)=>value===expected[i]);
+          const target = () => window.benchPair(rowIndex,id,targetColumn,text) && sameScroll(preScroll);
+          const origin = () => window.benchPair(0,firstId,targetColumn,firstText) && sameScroll([preScroll[0],0,0]);
+          // On Core 4.35.0 large filtered snapshots can mount origin rows
+          // while native scroll remains deep. Distinguish the clipped
+          // projection (not a paint) from a real origin reset.
+          const clippedOrigin = () => rowIndex !== 0 && sameScroll(preScroll) && window.benchPairState(0,firstId,targetColumn,firstText)==='clipped';
+          const classify = () => target() ? (rowIndex===0?'at-origin':'retained') : origin() ? 'reset-to-origin' : clippedOrigin() ? 'clipped-origin' : null;
           const waitFor = async (condition, start, message) => {
             while (!condition()) {
               if (performance.now() - start > 10000) throw new Error(message);
@@ -109,22 +119,27 @@ try {
           };
           const start = performance.now();
           grid.source = next; // application receives a complete new immutable snapshot
-          await waitFor(() => target() || origin(), start, 'No coherent view painted at requested row or origin after snapshot');
+          await waitFor(classify, start, 'No coherent requested/origin projection after snapshot');
           const elapsedMs = performance.now()-start;
-          const view = rowIndex === 0 ? 'at-origin' : target() ? 'retained' : 'reset-to-origin';
+          const view = classify();
+          const initialScroll=window.benchScroll();
           const initialPinned=read('colPinStart');
           const initialMain=read('rgCol');
+          const initialVisibleCells = [window.benchVisibleCount('colPinStart'), window.benchVisibleCount('rgCol')];
+          if (view === 'clipped-origin' && initialVisibleCells.some(Boolean)) throw new Error('Clipped-origin projection unexpectedly includes visible cells');
           let restoreMs = null;
-          if (view === 'reset-to-origin') {
+          let readyMs = elapsedMs;
+          if (view === 'reset-to-origin' || view === 'clipped-origin') {
             // Explicit application re-anchor measured separately; do not hide the
             // product's viewport reset or fold this extra work into refresh latency.
             const restoreStart = performance.now();
             await grid.scrollToRow(rowIndex);
             await waitFor(target,restoreStart,'Explicit re-anchor did not repaint requested row');
             restoreMs = performance.now() - restoreStart;
+            readyMs = performance.now()-start;
           }
           // All full correctness reads happen after timing.
-          return {elapsedMs,restoreMs,view,actual:(await grid.getVisibleSource()).map(r=>[r.id,r.status,r.quantity,r.rank,r.revision]), initialPinned,initialMain, pinned:read('colPinStart'), main:read('rgCol')};
+          return {elapsedMs,restoreMs,readyMs,view,preScroll,initialScroll,initialVisibleCells,finalScroll:window.benchScroll(),actual:(await grid.getVisibleSource()).map(r=>[r.id,r.status,r.quantity,r.rank,r.revision]), initialPinned,initialMain, pinned:read('colPinStart'), main:read('rgCol')};
         },{count, revision,rowIndex,id:expectedRow[0],targetColumn,text:newTarget,firstId:expected[0][0],firstText});
         assert.deepEqual(result.actual, expected, `source projection after snapshot ${revision}`);
         const validatePanes = (pinned,main) => {
@@ -142,14 +157,14 @@ try {
         };
         validatePanes(result.initialPinned,result.initialMain);
         validatePanes(result.pinned,result.main);
-        const observation = {revision, rowIndex, detail, elapsedMs:result.elapsedMs,restoreMs:result.restoreMs,view:result.view,visibleRows:result.actual.length, verifiedCells:result.main.length+result.pinned.length,initialVerifiedCells:result.initialMain.length+result.initialPinned.length, warmup:revision<=2};
+        const observation = {revision, rowIndex, detail, elapsedMs:result.elapsedMs,restoreMs:result.restoreMs,readyMs:result.readyMs,view:result.view,preScroll:result.preScroll,initialScroll:result.initialScroll,initialVisibleCells:result.initialVisibleCells,finalScroll:result.finalScroll,visibleRows:result.actual.length, verifiedCells:result.main.length+result.pinned.length,initialVerifiedCells:result.initialMain.length+result.initialPinned.length, warmup:revision<=2};
         observations.push(observation);
         process.stderr.write(`${count} rows revision ${revision}: ${result.elapsedMs.toFixed(1)} ms, ${observation.verifiedCells} DOM cells, ${result.view}${result.restoreMs===null?'':` (restore ${result.restoreMs.toFixed(1)} ms)`}\n`);
       }
       assert.deepEqual(errors, [], 'browser errors');
-      const measured = observations.filter(o=>!o.warmup).map(o=>o.elapsedMs).sort((a,b)=>a-b);
+      const measured = observations.filter(o=>!o.warmup).map(o=>o.readyMs).sort((a,b)=>a-b);
       const mid = Math.floor(measured.length/2);
-      report.workloads.push({count,observations,medianMs:measured.length%2?measured[mid]:(measured[mid-1]+measured[mid])/2,p95Ms:measured[Math.ceil(measured.length*.95)-1],maxDomCells:Math.max(...observations.map(o=>Math.max(o.verifiedCells,o.initialVerifiedCells))),viewportResets:observations.filter(o=>o.view==='reset-to-origin').length});
+      report.workloads.push({count,observations,medianReadyMs:measured.length%2?measured[mid]:(measured[mid-1]+measured[mid])/2,p95ReadyMs:measured[Math.ceil(measured.length*.95)-1],maxDomCells:Math.max(...observations.map(o=>Math.max(o.verifiedCells,o.initialVerifiedCells))),viewportResets:observations.filter(o=>o.view==='reset-to-origin').length,clippedOriginProjections:observations.filter(o=>o.view==='clipped-origin').length});
     } finally { await context.close(); }
   }
 } finally {
@@ -160,7 +175,7 @@ const output = JSON.stringify(report,null,2)+'\n';
 if (process.env.BENCH_OUTPUT) await writeFile(process.env.BENCH_OUTPUT, output);
 process.stdout.write(output);
 
-if (process.env.BENCH_REQUIRE_RETAINED_VIEW === '1' && report.workloads.some(w=>w.viewportResets > 0)) {
-  console.error('Retained-viewport requirement failed; see recorded reset/re-anchor samples.');
+if (process.env.BENCH_REQUIRE_RETAINED_VIEW === '1' && report.workloads.some(w=>w.viewportResets > 0 || w.clippedOriginProjections > 0)) {
+  console.error('Retained-viewport requirement failed; see recorded reset/clipped-origin and re-anchor samples.');
   process.exitCode = 1;
 }
