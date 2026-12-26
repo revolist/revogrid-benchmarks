@@ -17,14 +17,17 @@ export const fetchData = async (rowsNumber: number, colsNumber: number, isRowArr
     return new Promise<any[]>((resolve, reject) => {
       // Initialize the worker
       const worker = new ColumnGeneratorWorker();
+      performance.mark("benchmark-data-start");
 
       worker.onmessage = (event) => {
+        performance.mark("benchmark-data-ready", { detail: { rows: event.data.length, last: event.data.at(-1)?.[colsNumber - 1] } });
         resolve(event.data);
         worker.terminate(); // Cleanup
       };
 
       worker.onerror = (error) => {
         console.error("Worker error:", error);
+        worker.terminate();
         reject(error);
       };
 
@@ -32,7 +35,7 @@ export const fetchData = async (rowsNumber: number, colsNumber: number, isRowArr
       worker.postMessage({ rowsNumber, colsNumber, isRowArray });
     });
   } catch (error) {
-    console.error("Error fetching data for Handsontable:", error);
+    console.error("Error generating benchmark data:", error);
     throw error;
   }
 };

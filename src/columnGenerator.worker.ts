@@ -1,21 +1,14 @@
-// columnGenerator.worker.ts
-function getRandomArbitrary(min: number, max: number): number {
-  return Math.random() * (max - min) + min;
-}
-
+// All adapters receive the same deterministic, distinct numeric cells.
+// Handsontable's native array rows and the object-based grids differ only in shape.
 self.onmessage = (event) => {
   const { rowsNumber, colsNumber, isRowArray } = event.data;
-  const updatedRows: any[] = [];
-
-  let row: any = isRowArray ? [] : {};
-  for (let j = 0; j < colsNumber; j++) {
-    row[j] = getRandomArbitrary(0, 10000);
-  }
-
+  const rows = new Array(rowsNumber);
   for (let i = 0; i < rowsNumber; i++) {
-    updatedRows.push(JSON.parse(JSON.stringify(row)));
+    const row: Record<number, number> | number[] = isRowArray ? new Array(colsNumber) : {};
+    for (let j = 0; j < colsNumber; j++) {
+      row[j] = i * colsNumber + j + 1;
+    }
+    rows[i] = row;
   }
-
-  // Send the updated rows back to the main thread
-  self.postMessage(updatedRows);
+  self.postMessage(rows);
 };
